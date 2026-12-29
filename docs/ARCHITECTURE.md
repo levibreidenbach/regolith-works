@@ -206,3 +206,24 @@ New events: `{t:'order', item, stat, amount}`, `{t:'mission', key, x, y}`, `{t:'
 
 **Audio.** `audio.music(on)`, `audio.setMusicVolume(v)`, `audio.getMusicVolume()`, `audio.scene({ zoom, activity, power, tier })` called about twice a second.
 actions gains `setMusicVolume`, `getMusicVolume`.
+
+**Airfields** are launchers with `flies` (tiles a second) instead of `range`: any distance, mixed cargo, one aircraft each.
+`ent.progress` is the share of the round trip done (out in the first half, home in the second, 1 = parked). See src/render/aircraft.js.
+
+## Version 3 additions (contract)
+
+**Weather.** Dust storms cross the planet now and then once solar is researched, announced a minute ahead. Solar output falls while one passes.
+
+    game.weather  { storm: 0..1 (strength now), phase: 'clear'|'warning'|'storm', left: seconds in this phase, dir: radians }
+    events: {t:'storm', phase}
+
+**Batteries** (BUILDINGS key `battery_bank`, kind `battery`, size 2, `store` kJ, `rate` kW) charge from spare power and cover shortfalls.
+
+    powerNets values and game.power gain { stored, storage }   // kJ
+
+**Relics.** Wrecks of earlier expeditions lie across the map, placed from the seed (never stored in terrain, so old saves get them too).
+
+    game.relics  Array<{ id, kind, x, y, found: bool, taken: bool }>   // a relic is found when the player builds within 14 tiles or taps it
+    game.salvage(id) -> { reward: {itemKey: n}, stat?, amount?, note } | null
+    events: {t:'relic', id, x, y}
+    Relics never block building.
