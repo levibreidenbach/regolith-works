@@ -36,6 +36,7 @@ const KEYS = [
       ['Drag, arrows', 'Move the selection'],
       ['R, F, U', 'Rotate, flip, upgrade it'],
       ['C, V', 'Clear items off its conveyors, paste settings onto it'],
+      ['O', 'Switch its machines off or on. Also works on one machine'],
       ['Del', 'Delete it'],
       ['Ctrl+C, X, V', 'Copy, cut, paste'],
     ],

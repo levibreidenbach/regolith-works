@@ -67,6 +67,7 @@ Entity (plain object, all fields always present so shapes stay monomorphic):
       recipe,              // recipe index or -1
       auto,                // smelter choosing its own recipe
       filter,              // item id for sorter/unloader, else 0
+      keep, off,           // unloader: least amount left in the store. drill/machine/pump: switched off by the player
       progress,            // 0..1 of current craft / drill cycle / fuel left / launcher flight
       active,              // 0..1 how hard it worked last tick (drives animation)
       inv,                 // Int32Array[itemId] or null: input side
@@ -78,7 +79,7 @@ Entity (plain object, all fields always present so shapes stay monomorphic):
       isExit               // tunnels: true for the exit end
     }
 
-    STATUS = { WORKING:0, IDLE:1 (no input), FULL:2, NO_POWER:3, NO_RECIPE:4, LOW_POWER:5, NO_FUEL:6, NO_ORE:7, NO_LINK:8 }   // exported from src/sim/game.js
+    STATUS = { WORKING:0, IDLE:1 (no input), FULL:2, NO_POWER:3, NO_RECIPE:4, LOW_POWER:5, NO_FUEL:6, NO_ORE:7, NO_LINK:8, OFF:9 }   // exported from src/sim/game.js
 
 Belt contents, typed arrays that grow (always read them through `game.` each frame), indexed by entity id. Used by belts and tunnel entrances/exits
 (visible halves only; items under ground are not drawn), splitters, sorters, overflow gates:
@@ -120,7 +121,7 @@ Belt contents, typed arrays that grow (always read them through `game.` each fra
         // Belts, junctions and tunnels (all size-1 logistics) may also replace each other.
     game.canPlace(type, x, y, rot, ignore)         // ignore: Set of ids being moved; their tiles count as free
     game.apply(ops, {ghosts:true}) -> { done, failed, queued, inverse }
-        // ops: {op:'place', type, x, y, rot, cfg?}      cfg: {recipe?: recipeKey|null, filter?: itemId, linkDx?, linkDy?}
+        // ops: {op:'place', type, x, y, rot, cfg?}      cfg: {recipe?: recipeKey|null, filter?: itemId, linkDx?, linkDy?, keep?, off?}
         //      {op:'remove', x, y}                      any tile of the building; also cancels a ghost
         //      {op:'config', x, y, cfg}                 set recipe / filter / launcher link
         //      {op:'empty', x, y}                       send a conveyor's items to the Core (not undoable)

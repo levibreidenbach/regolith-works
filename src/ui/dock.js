@@ -447,6 +447,7 @@ export class Dock {
       make('trash', 'Delete', 'Del', () => sel.remove(), '.danger'),
       make('upgrade', 'Upgrade', 'U', () => sel.upgrade()),
       make('sweep', 'Clear items', 'C', () => sel.clearItems()),
+      make('pause', 'On or off', 'O', () => sel.toggleOff()),
       make('cut', 'Cut', 'Ctrl+X', () => sel.cut()),
       make('library', 'Save', 'to your blueprints', () => sel.save()),
     ];

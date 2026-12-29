@@ -19,7 +19,7 @@ export function buildAtlas(S, maxSize) {
   for (const n in art.PARTS) { const [w, h, d] = art.PARTS[n]; add(n, w, h, d, n === 'plasma' || n === 'coreRing' || n === 'boostFin' ? 0.6 : n === 'rocketPlan' ? 0.75 : 1); }
   for (let m = 0; m < 16; m++) { add('pipe:' + m, 1, 1, (c) => art.drawPipe(c, m, 'body'), 0.75); add('flow:' + m, 1, 1, (c) => art.drawPipe(c, m, 'fluid'), 0.5); }
   for (let r = 0; r < 4; r++) { for (let t = 0; t < 3; t++) add(`hood:${t}:${r}`, 1, 1, (c) => art.drawHood(c, r, art.BELT_TINT[t])); add(`phood:${r}`, 1, 1, (c) => art.drawHood(c, r, '#b7b0c4', true)); }
-  for (const [n, col] of [['power', '#e85a4a'], ['fuel', '#e85a4a'], ['recipe', '#e8973a'], ['full', '#8a7d94'], ['idle', '#8a7d94'], ['ore', '#e85a4a'], ['link', '#e8973a']]) add('badge:' + n, 1, 1, (c) => art.drawBadge(c, n, col), 0.5);
+  for (const [n, col] of [['power', '#e85a4a'], ['fuel', '#e85a4a'], ['recipe', '#e8973a'], ['full', '#8a7d94'], ['idle', '#8a7d94'], ['ore', '#e85a4a'], ['link', '#e8973a'], ['off', '#5b4a66']]) add('badge:' + n, 1, 1, (c) => art.drawBadge(c, n, col), 0.5);
   add('badge:low', 1, 1, (c) => art.drawBadge(c, 'power', '#e8973a'), 0.5);
   for (let k = 0; k < art.NUGGETS; k++) { add('nugget:' + k, 1, 1, (c) => art.drawNugget(c, k, false), 0.5); add('shard:' + k, 1, 1, (c) => art.drawNugget(c, k, true), 0.5); }
   for (let k = 0; k < 2; k++) add('crater:' + k, 1, 1, (c) => art.drawCrater(c, k), 1);

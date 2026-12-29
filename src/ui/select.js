@@ -1,5 +1,6 @@
 // Select mode: drag a box over buildings, then move, rotate, flip, copy, cut, upgrade, save or delete them as one group.
 // Every change is a single game.apply batch, so one undo puts everything back.
+import { SWITCHED } from '../sim/constants.js';
 import { BUILDINGS } from '../data.js';
 import { plural } from './dom.js';
 import * as BP from './blueprint.js';
@@ -353,6 +354,21 @@ export class Selection {
         ? `Cleared ${plural(n, 'item')}. ${n === 1 ? 'It is' : 'They are'} in the Core now.`
         : 'These conveyors are already empty',
     );
+  }
+  /** Switches the group's drills, machines and pumps off, or back on if they all are off. */
+  toggleOff() {
+    this.prune();
+    const g = this.game;
+    const list = [...this.ids.keys()].map((id) => g.ents[id]).filter((e) => SWITCHED.has(kindOf(e)));
+    if (!list.length) {
+      this.ui.sound('error');
+      this.say('Nothing here can be switched off');
+      return;
+    }
+    const off = list.some((e) => !e.off);
+    const change = list.filter((e) => e.off !== off);
+    this.tools.apply(change.map((e) => ({ op: 'config', x: e.x, y: e.y, cfg: { off } })), 'click');
+    this.say(`Switched ${plural(change.length, 'building')} ${off ? 'off' : 'on'}`);
   }
   upgrade() {
     this.prune();

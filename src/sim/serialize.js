@@ -41,6 +41,8 @@ export function serialize(g) {
     if (e.recipe >= 0) m.r = e.recipe;
     if (e.auto) m.a = 1;
     if (e.filter) m.f = e.filter;
+    if (e.keep) m.k = e.keep;
+    if (e.off) m.x = 1;
     if (e.progress) m.p = e.progress;
     if (e.active && !b.kind[e.id]) m.w = e.active;
     if (e.inv && e.inv.some(Boolean)) m.in = sparse(e.inv);
@@ -98,7 +100,7 @@ export function restore(o, make) {
   for (let i = 1; i <= top; i++) if (!g.ents[i]) g.ops.free.push(i);     // ascending, so already a valid heap
   for (const m of o.machines) {
     const e = g.ents[m.i];
-    e.recipe = m.r ?? -1; e.auto = !!m.a; e.filter = m.f || 0; e.progress = m.p || 0; e.active = m.w || 0; e.link = m.l || 0; e.net = m.n || 0;
+    e.recipe = m.r ?? -1; e.auto = !!m.a; e.filter = m.f || 0; e.keep = m.k || 0; e.off = !!m.x; e.progress = m.p || 0; e.active = m.w || 0; e.link = m.l || 0; e.net = m.n || 0;
     if (m.in) fill(e.inv, m.in);
     if (m.out) fill(e.out, m.out);
     if (m.fi) e.fluidIn = { ...m.fi };

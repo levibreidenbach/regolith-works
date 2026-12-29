@@ -139,9 +139,12 @@ export class Machines {
   /** Share of full speed the network allows, 1 for buildings that need no power. */
   sat(e, rt) { return BUILDINGS[e.type].power ? (rt.pw ? rt.pw.sat : 0) : 1; }
   working(e, sat) { e.active = sat; e.status = sat <= 0 ? STATUS.NO_POWER : sat < 0.995 ? STATUS.LOW_POWER : STATUS.WORKING; }
+  /** Switched off by the player: holds what it has and draws nothing. */
+  halt(e, rt) { rt.busy = false; e.active = 0; e.status = STATUS.OFF; }
   resting(e, sat, status) { e.active = 0; e.status = sat <= 0 ? STATUS.NO_POWER : status; }
 
   drill(e, rt) {
+    if (e.off) { this.halt(e, rt); return; }
     const it = rt.oreItem, sat = this.sat(e, rt);
     if (!it) { rt.busy = false; e.active = 0; e.status = STATUS.NO_ORE; return; }
     if (e.out[it] > 0) this.flush(e, it);
@@ -165,6 +168,7 @@ export class Machines {
   }
 
   craft(e, rt) {
+    if (e.off) { this.halt(e, rt); return; }
     const g = this.game;
     if (e.recipe < 0) { rt.busy = false; e.active = 0; e.status = e.auto ? STATUS.IDLE : STATUS.NO_RECIPE; return; }
     const c = COMPILED[e.recipe], sat = this.sat(e, rt);
@@ -197,6 +201,7 @@ export class Machines {
   }
 
   pump(e, rt) {
+    if (e.off) { this.halt(e, rt); return; }
     const sat = this.sat(e, rt);
     // Ask for power while there is anywhere to put the fluid.
     const sent = this.game.fluids.push(rt, F[BUILDINGS[e.type].fluid], rt.rate * (sat || 0));
@@ -231,7 +236,7 @@ export class Machines {
     if (rt.acc < 1 - EPS) return;
     const t = g.belts.tgt[e.id * 3];
     let from = null;
-    for (const s of rt.src) if (s.id !== t && (s === g.core ? g.stock[it] >= 1 + g.ops.held[it] : s.inv[it] > 0)) { from = s; break; }
+    for (const s of rt.src) if (s.id !== t && (s === g.core ? g.stock[it] >= 1 + Math.max(g.ops.held[it], e.keep) : s.inv[it] > e.keep)) { from = s; break; }
     if (!from) { rt.acc = 1; e.active = 0; e.status = STATUS.IDLE; g.belts.unwait(e.id); return; }
     // Start the item as far in as the time since it was due, so the stream is evenly spaced.
     const late = Math.min(1, Math.max(0, (rt.acc - 1) / rate));

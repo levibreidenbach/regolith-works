@@ -17,7 +17,11 @@ export function settingsOf(game, e) {
   }
   if (FILTERED.has(d.kind)) {
     if (!e.filter) return null;
-    return { kind: 'filter', cfg: { filter: e.filter }, text: lower(ITEMS[e.filter].name) };
+    const cfg = { filter: e.filter };
+    let text = lower(ITEMS[e.filter].name);
+    if (d.kind === 'unloader') cfg.keep = e.keep;
+    if (e.keep) text += `, keeping ${e.keep}`;
+    return { kind: 'filter', cfg, text };
   }
   const to = d.kind === 'launcher' && game.ents[e.link];
   if (to) return { kind: 'target', to: { x: to.x, y: to.y }, text: 'throws to the same launcher' };
@@ -32,7 +36,8 @@ export function pasteOp(game, copied, e) {
     const now = e.auto || e.recipe < 0 ? null : RECIPES[e.recipe].key;
     if (now !== copied.cfg.recipe) cfg = copied.cfg;
   } else if (copied.kind === 'filter' && FILTERED.has(d.kind)) {
-    if (e.filter !== copied.cfg.filter) cfg = copied.cfg;
+    const keep = d.kind === 'unloader' ? copied.cfg.keep : undefined;
+    if (e.filter !== copied.cfg.filter || (keep !== undefined && e.keep !== keep)) cfg = copied.cfg;
   } else if (copied.kind === 'target' && d.kind === 'launcher') {
     const { x, y } = copied.to;
     const same = e.x === x && e.y === y;

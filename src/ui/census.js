@@ -112,6 +112,7 @@ export class Census {
   }
 
   count(key, recipe, e, perMin) {
+    if (e.off) return;
     let g = this.next.work.get(key);
     if (!g) this.next.work.set(key, (g = newGroup(recipe)));
     g.n++;

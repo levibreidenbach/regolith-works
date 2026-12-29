@@ -19,6 +19,7 @@ import {
 import { nameOf, productOf, beltPerMin, knownItems } from './ratios.js';
 import { Watch, verdict, ratesOf, beltState } from './diagnose.js';
 import { settingsOf } from './clipboard.js';
+import { SWITCHED } from '../sim/constants.js';
 import { MISSIONS, missionDone } from './missions.js';
 
 const HAS_FILTER = new Set(['sorter', 'unloader']);
@@ -95,7 +96,7 @@ export class Inspector {
   signature() {
     const e = this.ref;
     const { game, clipboard } = this.ui;
-    return [e.recipe, e.auto, e.filter, e.link, e.boost || 0, game.missions?.size, clipboard.suits(e)].join(
+    return [e.recipe, e.auto, e.filter, e.keep, e.off, e.link, e.boost || 0, game.missions?.size, clipboard.suits(e)].join(
       '|',
     );
   }
@@ -119,6 +120,7 @@ export class Inspector {
       parts.push(h('p.good', `Boosted: ${Math.round(e.boost * 100)}% faster, and it draws more power.`));
     if (d.cat) parts.push(...this.recipePart(e, d));
     else parts.push(this.flowPart(e));
+    if (d.kind === 'unloader') parts.push(this.keepPart(e));
     if (HAS_FILTER.has(d.kind)) parts.push(...this.filterPart(e, d));
     if (d.kind === 'launcher') parts.push(this.targetPart(e));
     parts.push(this.settingsPart(e));
@@ -165,8 +167,11 @@ export class Inspector {
     };
     return h(
       'footer',
+      SWITCHED.has(BUILDINGS[e.type].kind)
+        ? button(e.off ? 'play' : 'pause', e.off ? 'Turn on' : 'Turn off', () => this.config({ off: !e.off }))
+        : null,
       button('rotate', 'Rotate', () => ui.rotate(1)),
-      button('copy', 'Build more', () => tools.pickEntity(e)),
+      button('copy', 'More', () => tools.pickEntity(e)),
       better ? button('upgrade', 'Upgrade', swap) : null,
       button('trash', 'Remove', remove),
     );
@@ -264,6 +269,22 @@ export class Inspector {
     };
     const title = d.kind === 'sorter' ? 'Goes straight on' : 'Item to pull out';
     return [h('h3', title), h('div.grid', knownItems(ui.game).map(pick))];
+  }
+  /** How many the store always keeps, so that one use of an item cannot starve the others. */
+  keepPart(e) {
+    return h(
+      'label.calc.keep',
+      h('span', 'Keep at least'),
+      h('input', {
+        type: 'number',
+        min: 0,
+        max: 1000000,
+        value: e.keep,
+        inputmode: 'numeric',
+        onchange: (ev) => this.config({ keep: Math.min(1e6, Math.max(0, Math.floor(+ev.target.value || 0))) }),
+      }),
+      h('span', 'in store'),
+    );
   }
   targetPart(e) {
     const aim = () => this.ui.tools.select({ kind: 'link', id: e.id });

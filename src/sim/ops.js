@@ -1,11 +1,12 @@
 // Changing the world: placement rules, the four ops with their inverses, and ghosts (queued placements).
 import { BUILDINGS, RECIPES, B, R, TERRAIN } from '../data.js';
 import { DX, DY, sideTiles } from '../geom.js';
-import { BK, COSTS, COMPILED, NITEMS, STATUS, SWAPPABLE, stepOf } from './constants.js';
+import { BK, COSTS, COMPILED, NITEMS, STATUS, SWAPPABLE, SWITCHED, stepOf } from './constants.js';
 import { newRt, survey, canThrow } from './machines.js';
 import { isPipe } from './fluids.js';
 
 const BELT_KIND = { belt: BK.BELT, bridge: BK.ENTRANCE, splitter: BK.SPLITTER, sorter: BK.SORTER, overflow: BK.OVERFLOW };
+const MAX_KEEP = 1e6;
 const HAS_OUTPUT = new Set(['drill', 'machine', 'container', 'launcher', 'unloader']);
 const HAS_INV = new Set(['machine', 'container', 'launcher']);
 const HAS_OUT = new Set(['drill', 'machine', 'launcher']);
@@ -131,7 +132,7 @@ export class Ops {
     const items = (yes) => (yes ? new Int32Array(NITEMS) : null);
     const e = {
       id, type, x, y, size: def.size, rot, status: def.kind === 'machine' || def.kind === 'drill' ? STATUS.IDLE : STATUS.WORKING,
-      recipe: -1, auto: def.cat === 'smelt', filter: 0, progress: 0, active: 0,
+      recipe: -1, auto: def.cat === 'smelt', filter: 0, keep: 0, off: false, progress: 0, active: 0,
       inv: items(HAS_INV.has(def.kind) || def.burns), out: items(HAS_OUT.has(def.kind)),
       fluidIn: fuel ? { [g.fluidId(Object.keys(fuel)[0])]: 0 } : null, fluidOut: null,
       net: 0, pnet: 0, link: 0, bend: 0, isExit: false, boost: 0,
@@ -203,7 +204,7 @@ export class Ops {
     if (turned) g.belts.from.fill(0, e.id * 4, e.id * 4 + 4);
     g.typeCount[e.type]--; g.typeCount[type]++;
     e.type = type; e.rot = rot;
-    if (def.kind !== was.kind) { e.filter = 0; e.status = STATUS.WORKING; }
+    if (def.kind !== was.kind) { e.filter = 0; e.keep = 0; e.off = false; e.status = STATUS.WORKING; }
     if (keepLink) g.belts.step[e.id] = stepOf(def); else this.attach(e, cfg);
     this.announce(e);
     if (g.pow.listFor(e) !== on) { g.pow.drop(e, on); g.pow.add(e); }
@@ -264,6 +265,8 @@ export class Ops {
     const def = BUILDINGS[e.type], cfg = {}, rt = this.game.rt[e.id];
     if (def.kind === 'machine') cfg.recipe = e.recipe >= 0 && !e.auto ? RECIPES[e.recipe].key : null;
     if (def.kind === 'sorter' || def.kind === 'unloader') cfg.filter = e.filter;
+    if (def.kind === 'unloader') cfg.keep = e.keep;
+    if (SWITCHED.has(def.kind)) cfg.off = e.off;
     if (def.kind === 'launcher') { cfg.linkDx = rt.linked ? rt.dx : 0; cfg.linkDy = rt.linked ? rt.dy : 0; }
     if (def.kind === 'bridge') cfg.exit = e.isExit;
     return cfg;
@@ -294,6 +297,13 @@ export class Ops {
     }
     if (cfg.filter !== undefined && (def.kind === 'sorter' || def.kind === 'unloader')) {
       if (cfg.filter >= 0 && cfg.filter < NITEMS) { if (e.filter !== cfg.filter) { g.belts.unwait(e.id); e.filter = cfg.filter | 0; g.changed(e); } } else ok = false;
+    }
+    if (cfg.keep !== undefined && def.kind === 'unloader') {
+      if (cfg.keep >= 0 && cfg.keep <= MAX_KEEP) e.keep = Math.floor(cfg.keep); else ok = false;
+    }
+    if (cfg.off !== undefined && SWITCHED.has(def.kind)) {
+      e.off = !!cfg.off;
+      if (e.off) { rt.busy = false; e.active = 0; e.status = STATUS.OFF; } else if (e.status === STATUS.OFF) e.status = STATUS.IDLE;
     }
     if (cfg.linkDx !== undefined && def.kind === 'launcher') {
       const dx = cfg.linkDx | 0, dy = cfg.linkDy | 0, to = this.locate(e.x + dx, e.y + dy);

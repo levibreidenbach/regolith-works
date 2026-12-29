@@ -1,4 +1,6 @@
 // Mouse, touch and keyboard on the play area. Decides what a gesture means and hands it to the camera or the tools.
+import { BUILDINGS } from '../data.js';
+import { SWITCHED } from '../sim/constants.js';
 import { MENUS } from './dock.js';
 import { settings, remember } from './settings.js';
 
@@ -335,6 +337,7 @@ export class Input {
       v: () => this.pasteSettings(group, under()),
       x: () => (group ? group.remove() : tools.toggle({ kind: 'remove' })),
       u: () => (group ? group.upgrade() : tools.toggle({ kind: 'upgrade' })),
+      o: () => this.toggleOff(group, under()),
       f: () => tools.flip(),
       h: () => ui.goHome(),
       b: () => windows.toggle('blueprints'),
@@ -353,6 +356,12 @@ export class Input {
     if (!act || e.repeat) return;
     e.preventDefault();
     act();
+  }
+  toggleOff(group, e) {
+    if (group) return group.toggleOff();
+    const { tools, game } = this.ui;
+    if (e && SWITCHED.has(BUILDINGS[e.type].kind) && game.ents[e.id] === e)
+      tools.apply([{ op: 'config', x: e.x, y: e.y, cfg: { off: !e.off } }], 'click');
   }
   /** V sets one building, or a whole selection. Held down, it also sets everything the pointer passes over. */
   pasteSettings(group, e) {

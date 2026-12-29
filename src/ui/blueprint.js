@@ -25,6 +25,8 @@ export function configOf(game, e) {
   const cfg = {};
   if (e.recipe >= 0 && !e.auto) cfg.recipe = RECIPES[e.recipe].key;
   if (e.filter) cfg.filter = e.filter;
+  if (e.keep) cfg.keep = e.keep;
+  if (e.off) cfg.off = true;
   if (BUILDINGS[e.type].kind === 'launcher' && e.link && game.ents[e.link]) {
     cfg.linkDx = game.ents[e.link].x - e.x;
     cfg.linkDy = game.ents[e.link].y - e.y;
@@ -53,6 +55,8 @@ export function capture(game, ids, name = 'Blueprint') {
       it.c = {};
       if (cfg.recipe) it.c.recipe = cfg.recipe;
       if (cfg.filter) it.c.filter = ITEMS[cfg.filter].key;
+      if (cfg.keep) it.c.keep = cfg.keep;
+      if (cfg.off) it.c.off = true;
       if (cfg.linkDx !== undefined) it.c.link = [cfg.linkDx, cfg.linkDy];
     }
     return it;
@@ -107,6 +111,8 @@ export function toItems(bp, x, y) {
       if (it.c.exit !== undefined) p.cfg.exit = it.c.exit;
       if (it.c.recipe) p.cfg.recipe = it.c.recipe;
       if (it.c.filter) p.cfg.filter = I[it.c.filter];
+      if (it.c.keep > 0) p.cfg.keep = it.c.keep;
+      if (it.c.off) p.cfg.off = true;
       if (it.c.link) {
         p.cfg.linkDx = it.c.link[0];
         p.cfg.linkDy = it.c.link[1];

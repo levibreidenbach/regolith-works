@@ -27,6 +27,7 @@ const LOW_POWER = 5;
 const NO_FUEL = 6;
 const NO_ORE = 7;
 const NO_LINK = 8;
+const OFF = 9;
 
 /** Item and fluid keys a machine does not have enough of for its next craft. */
 export function missingInputs(e, recipe) {
@@ -71,6 +72,8 @@ export function explain(game, e) {
       if (d.kind === 'generator') return ['No power needed right now', ''];
       if (d.kind === 'container') return ['Empty', ''];
       if (d.kind === 'battery') return batteryAtRest(e);
+      if (d.kind === 'unloader' && e.keep)
+        return [`Holding back, to keep ${e.keep.toLocaleString('en-US')}`, 'It starts again when there is more than that.'];
       const missing = r ? missingInputs(e, r) : [];
       if (!missing.length) return ['Waiting for items', ''];
       return [
@@ -100,6 +103,8 @@ export function explain(game, e) {
       return ['Out of fuel', 'Bring in coal or solid fuel by belt.', true];
     case NO_ORE:
       return ['No ore underneath', 'Move it onto a patch.', true];
+    case OFF:
+      return ['Switched off', 'It uses no power and holds what it has.'];
     case NO_LINK:
       if (d.kind === 'annex')
         return ['Not joined to the Core', 'Place it against the Core or another annex.', true];
@@ -168,7 +173,7 @@ export function verdict(game, e, watch, better) {
   const [title, help, bad] = explain(game, e);
   const plain = { title, help, bad: !!bad, short: [], busy: watch.active };
   const measured = (d.kind === 'machine' && d.cat !== 'launch') || d.kind === 'drill';
-  if (!watch.ready || !measured || bad) return plain;
+  if (!watch.ready || !measured || bad || e.off) return plain;
 
   const pct = `${Math.round(watch.active * 100)}%`;
   const idle = watch.share(IDLE);

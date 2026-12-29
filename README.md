@@ -39,6 +39,7 @@ The full list is in the game's menu under Controls.
 | R | Rotate, or swap the bend while dragging a belt |
 | Q | Pick up the building under the pointer |
 | E, or Shift and drag | Select an area. Then drag or arrows to move, R rotate, F flip, U upgrade, C clear items, Del to remove |
+| O | Switch a machine, or a whole selection, off and on |
 | X or Del | Remove |
 | C / V | Copy a building's settings / paste them onto others |
 | Ctrl+Z / Ctrl+Y | Undo / redo |

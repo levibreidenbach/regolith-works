@@ -594,6 +594,7 @@ export function drawFluid(c, d) {
 export const BADGES = {
   power(c) { poly(c, [[0.07, -0.3], [-0.19, 0.05], [-0.02, 0.05], [-0.07, 0.3], [0.19, -0.06], [0.02, -0.06]]); softPoly(c, 0.04, '#fff'); },
   fuel(c) { c.beginPath(); c.moveTo(0.02, -0.3); c.bezierCurveTo(0.1, -0.12, 0.23, -0.04, 0.2, 0.12); c.bezierCurveTo(0.17, 0.32, -0.17, 0.32, -0.2, 0.12); c.bezierCurveTo(-0.22, 0.0, -0.13, -0.06, -0.1, -0.14); c.bezierCurveTo(-0.04, -0.08, 0.03, -0.14, 0.02, -0.3); c.closePath(); c.fillStyle = '#fff'; c.fill(); },
+  off(c) { for (const x of [-0.17, 0.05]) fillR(c, x, -0.18, 0.12, 0.36, 0.03, '#fff'); },
   recipe(c) { for (const x of [-0.17, 0, 0.17]) fillC(c, x, 0, 0.065, '#fff'); },
   full(c) { c.lineWidth = 0.08; c.strokeStyle = '#fff'; c.lineJoin = c.lineCap = 'round'; c.beginPath(); c.moveTo(-0.2, -0.06); c.lineTo(-0.2, 0.2); c.lineTo(0.2, 0.2); c.lineTo(0.2, -0.06); c.stroke(); fillR(c, -0.11, -0.2, 0.22, 0.28, 0.04, '#fff'); },
   idle(c) { c.lineCap = 'round'; line(c, 0, -0.17, 0, 0.02, 0.08, '#fff'); line(c, 0, 0.02, 0.13, 0.1, 0.08, '#fff'); },

@@ -31,7 +31,7 @@ export class Power extends PowerLayout {
     const g = this.game, boost = 1 + g.bonus.power, light = g.sky.sun, total = this.total;
     for (const n of this.nets.values()) n.made = n.wanted = n.capacity = n.sun = 0;
     total.made = total.wanted = total.capacity = total.sun = total.stored = total.storage = total.flow = 0;
-    for (const e of this.users) { const rt = g.rt[e.id]; if (rt.pw) rt.pw.wanted += (e.boost ? drawOf(e) : BUILDINGS[e.type].power) * (rt.busy ? 1 : 0.05); }
+    for (const e of this.users) { const rt = g.rt[e.id]; if (rt.pw && !e.off) rt.pw.wanted += (e.boost ? drawOf(e) : BUILDINGS[e.type].power) * (rt.busy ? 1 : 0.05); }
     for (const e of this.gens) {
       const rt = g.rt[e.id], f = FUEL[e.type];
       if (f.free) {

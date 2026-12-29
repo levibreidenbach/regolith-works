@@ -13,8 +13,8 @@ import { aircraftAt, tripTicks } from './aircraft.js';
 import { Sky } from './weather.js';
 import { CS, Writer, WORDS, OLD, WHITE_PX, rgba, typeInfo, buildChunk, pipeMask, worldFields, noiseTexture } from './chunks.js';
 
-const ST = { WORKING: 0, IDLE: 1, FULL: 2, NO_POWER: 3, NO_RECIPE: 4, LOW_POWER: 5, NO_FUEL: 6, NO_ORE: 7, NO_LINK: 8 }; // as in the contract
-const BADGE = ['', 'idle', 'full', 'power', 'recipe', 'low', 'fuel', 'ore', 'link'];
+const ST = { WORKING: 0, IDLE: 1, FULL: 2, NO_POWER: 3, NO_RECIPE: 4, LOW_POWER: 5, NO_FUEL: 6, NO_ORE: 7, NO_LINK: 8, OFF: 9 }; // as in the contract
+const BADGE = ['', 'idle', 'full', 'power', 'recipe', 'low', 'fuel', 'ore', 'link', 'off'];
 const HP = Math.PI / 2, TAU = Math.PI * 2;
 const COL = { ok: '#37c9bd', bad: '#ff5c48', plan: '#bfe3f2' };
 const C = {
@@ -310,7 +310,7 @@ export class Renderer {
         case 'unloader': if (e.filter) A.sprite(S.items[e.filter], x, y - 0.03, 0, WHITE_PX, 0.46); break;
       }
       if (e.boost > 0 && zoom > 11) this.boosted(e, x, y, h, a, time, zoom);
-      if (e.status === ST.NO_POWER && t.needsPower) A.box(x, y - 0.02, h - 0.08, h - 0.08, 0.28, C.veilOff);
+      if ((e.status === ST.NO_POWER && t.needsPower) || e.off) A.box(x, y - 0.02, h - 0.08, h - 0.08, 0.28, C.veilOff);
       this.badgeFor(e, id, t, x, y, h, dt, zoom, ov);
     }
     A.birth = OLD;
@@ -334,10 +334,10 @@ export class Renderer {
     if (full && (t.kind === 'machine' || t.kind === 'unloader') && zoom > 6) {
       const sp = this.recipeSprite(e); if (sp) { const k = Math.min(h * 0.62, 0.95); B.box(x, y - 0.05, k, k, 0.3, C.dark); B.sprite(sp, x, y - 0.05, 0, WHITE_PX, k * 1.75); }
     }
-    const bad = s === ST.NO_POWER || s === ST.NO_FUEL || s === ST.NO_RECIPE; // recipe-less machines, dead power and empty generators always show
+    const bad = s === ST.NO_POWER || s === ST.NO_FUEL || s === ST.NO_RECIPE || s === ST.OFF; // these always show
     if (bad && zoom < 13) { // too small for a badge: dim the machine and put one dot on it
       const k = 1 - ramp(11, 13, zoom), r = Math.min(h * 0.62, Math.max(0.3, 2.6 / zoom)) * (0.9 + 0.12 * this.pulse), w = 1.1 / zoom; if (this.map === 1 && s !== ST.NO_RECIPE) B.box(x, y, h - 0.08, h - 0.08, 0.3, fade(C.veilOff, k));
-      B.box(x, y - 0.05, r + w, r + w, 9, fade(C.dotRim, k)); B.box(x, y - 0.05, r, r, 9, fade(s === ST.NO_RECIPE ? C.dotWarn : C.dotBad, k)); if (!full) { this.badge[id] = 0.001; if (zoom < 11) return; }
+      B.box(x, y - 0.05, r + w, r + w, 9, fade(C.dotRim, k)); B.box(x, y - 0.05, r, r, 9, fade(s === ST.OFF ? C.dark : s === ST.NO_RECIPE ? C.dotWarn : C.dotBad, k)); if (!full) { this.badge[id] = 0.001; if (zoom < 11) return; }
     }
     const show = bad ? zoom >= 11 || full : full && s !== ST.WORKING, v = this.badge[id] = clamp01(this.badge[id] + (show ? dt : -dt) * 5); if (v <= 0 || !s) return;
     const k = Math.min(0.62, Math.max(0.34, 17 / zoom)) * (0.6 + 0.4 * v); B.sprite(S.badges[s], x - h + 0.3, y - h + 0.28, 0, fade(WHITE_PX, v * (bad && !full ? ramp(11, 13, zoom) : 1)), k * (h > 0.6 ? 1.3 : 1));
