@@ -174,3 +174,35 @@ Ground: Martian clay #c4846a with slightly darker/lighter dunes. Lakes: teal bri
 Belts: aubergine #3a3042 bed, lighter rails, moving chevrons. Machines: warm white #f3ece4 bodies with one accent colour per family.
 UI: aubergine panels #2a2130, text #f6f1ee, action colour teal #37c9bd, warning #ff7a59. Font: "Outfit" (Google Fonts) with system fallback.
 No emoji, no neon glow, no tracked capitals.
+
+## Version 2 additions (contract)
+
+Saves from version 1 must load unchanged. Only ever append to ITEMS, FLUIDS, RECIPES, BUILDINGS, TECHS and GOALS. New save fields need defaults.
+
+**Booster** (BUILDINGS key `booster`, kind `booster`, size 3, `cover: 6`, `boost: 0.5`, power hungry, tier 4 tech `boosters`).
+Every drill, pump and machine with a tile within `cover` tiles (square, like a pylon) works 50% faster and draws 70% more power per powered
+booster in reach, up to 3 boosters. `ent.boost` on every entity: 0, 0.5, 1 or 1.5.
+
+**Orders.** From the time circuits are researched, the Core has up to 3 open orders for parts the player can already make.
+Deliveries to the Core count towards every open order for that item (and still go into stock).
+Finishing one gives a small permanent bonus and a new, bigger order appears.
+
+    game.orders      Array<{ item, n, have, stat, amount }>   // stat is a key of game.bonus, amount e.g. 0.02
+    game.ordersDone  number
+    game.skipOrder(i) -> bool        // swap an order for another; allowed once per 2 minutes of game time
+    game.skipReady   -> seconds until skipping is possible (0 = now)
+
+**Missions.** Launches after the first can carry a payload: extra RECIPES with cat `launch` and
+`mission: { name, desc, bonus: {stat: amount}, final?: true }`. Each mission can be completed once (its recipe is then refused with reason 'done').
+They lead to a colony ship, the real ending. The plain `launch` recipe stays repeatable.
+
+    game.missions    Set<recipeKey>  // completed
+
+New events: `{t:'order', item, stat, amount}`, `{t:'mission', key, x, y}`, `{t:'finale'}`.
+`launch` and `mission` events carry the silo's id, x, y so the renderer can play the launch.
+
+**Renderer.** `r.onEvent(ev)` receives every game event (built, removed, launch, mission, ...) for one-shot effects.
+`r.settings = { particles: bool, shadows: bool, motion: bool }`.
+
+**Audio.** `audio.music(on)`, `audio.setMusicVolume(v)`, `audio.getMusicVolume()`, `audio.scene({ zoom, activity, power, tier })` called about twice a second.
+actions gains `setMusicVolume`, `getMusicVolume`.
