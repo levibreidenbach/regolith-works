@@ -2418,3 +2418,55 @@ button.gift span {
     box-shadow: 0 0 0 4px var(--ochre) !important;
   }
 }
+
+/* ---------------------------------------------------------------- medium windows, such as beside a chat */
+
+@media (min-width: 640px) {
+  .compact .top {
+    grid-template-columns: 44px 320px minmax(0, 1fr) 44px;
+  }
+  .compact .stock {
+    order: 1;
+    grid-column: auto;
+    justify-self: end;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .compact .speed-one {
+    order: 2;
+  }
+  .compact .readouts {
+    grid-column: 3 / -1;
+    justify-self: end;
+  }
+  .compact .drop {
+    right: 0;
+    left: 0;
+  }
+}
+@media (min-width: 640px) {
+  .compact:not(.short) .inspector {
+    top: 112px;
+    right: var(--r);
+    bottom: auto;
+    left: auto;
+    width: 330px;
+    max-height: calc(100% - 262px);
+    padding-bottom: 0;
+    border-radius: 20px;
+    box-shadow: 0 3px 0 var(--lip);
+  }
+}
+/* choosing something on the map: get the panel out of the way */
+.compact.has-tool .inspector {
+  display: none;
+}
+.routes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.routes .on {
+  background: var(--teal);
+  color: var(--on-teal);
+}

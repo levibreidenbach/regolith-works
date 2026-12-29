@@ -153,6 +153,7 @@ export const BUILDINGS = [
   { key: 'reactor',     name: 'Fusion reactor',   kind: 'generator',size: 5, gen: 40000, burnsFluid: { deuterium: 16000 }, menu: 'power', cost: { titanium_plate: 200, control_unit: 50, concrete: 300 }, desc: 'Fuses 2.5 deuterium a second for 40 MW.' },
   { key: 'booster',     name: 'Booster',          kind: 'booster',  size: 3, cover: 6, boost: 0.5, power: 800, menu: 'production', cost: { processor: 20, battery: 20, motor: 20 }, desc: 'Drills, pumps and machines within 6 tiles work 50% faster and draw 70% more power. Up to 3 add up.' },
   { key: 'annex',       name: 'Core annex',       kind: 'annex',    size: 3, menu: 'logistics', cost: { iron_plate: 60, brick: 60, circuit: 20 }, desc: 'More sides for the Core: takes any item, and unloaders beside it reach the Core\'s stock. Must touch the Core or another annex.' },
+  { key: 'airfield',    name: 'Cargo airfield',   kind: 'launcher', size: 4, flies: 14, batch: 400, power: 300, menu: 'logistics', cost: { motor: 30, concrete: 80, steel: 60, plastic: 60, circuit: 40 }, desc: 'Home to one cargo aircraft. Link it to another airfield anywhere on the map and it carries 400 items a trip, any mix. Many airfields can fly to the same one.' }, // flies: tiles per second
 ];
 export const B = {}; BUILDINGS.forEach((b, i) => { b.id = i; B[b.key] = i; });
 
@@ -212,6 +213,7 @@ export const TECHS = [
   { key: 'boosters',     name: 'Boosters',         tier: 4, req: ['adv_kits'], cost: { kit_basic: 1500, kit_logistic: 1500, kit_chemical: 1500, kit_advanced: 900 }, unlocks: ['booster'], desc: 'Speed up everything around them.' },
   { key: 'payloads',     name: 'Payloads',         tier: 5, req: ['rocketry'], cost: { kit_chemical: 1000, kit_advanced: 1000, orbital_data: 500 }, recipes: ['mission_satellite', 'mission_station'], desc: 'Rockets that carry something. Set one in a launch silo.' },
   { key: 'colony',       name: 'Colony program',   tier: 5, req: ['payloads', 'fusion'], cost: { kit_basic: 4000, kit_logistic: 4000, kit_chemical: 4000, kit_advanced: 4000, orbital_data: 4000 }, recipes: ['mission_mirror', 'mission_colony'], desc: 'The last great project: a ship that brings people.' },
+  { key: 'airfields',    name: 'Cargo aircraft',   tier: 3, req: ['cargo', 'chem_kits'], cost: { kit_basic: 500, kit_logistic: 500, kit_chemical: 300 }, unlocks: ['airfield'], desc: 'Fly anything from anywhere to anywhere.' },
 ];
 export const T = {}; TECHS.forEach((t, i) => { t.id = i; t.unlocks ||= []; t.recipes ||= []; t.effect ||= {}; T[t.key] = i; });
 

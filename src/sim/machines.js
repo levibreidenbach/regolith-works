@@ -20,6 +20,8 @@ export const newRt = () => ({
   charge: 1, inbound: 0,
 });
 
+const PATIENCE = 20;           // seconds an aircraft waits for more cargo before leaving part full
+
 export class Machines {
   constructor(game) { this.game = game; this.lists = {}; this.dirty = true; this.limits = new Map(); }
 
@@ -82,7 +84,7 @@ export class Machines {
       case 'machine': return rt.lim !== null && rt.lim[item] > 0 ? e.inv[item] < rt.lim[item] : this.switchFor(e, item) >= 0;
       case 'generator': return e.inv !== null && this.game.pow.burns(e.type, item) && e.inv[item] < FUEL_LIMIT;
       case 'container': return rt.count < def.capacity;
-      case 'launcher': return e.link > 0 && rt.count < def.batch && (rt.count === 0 || e.inv[item] > 0);   // one kind per capsule
+      case 'launcher': return e.link > 0 && rt.count < def.batch && (rt.count === 0 || def.flies > 0 || e.inv[item] > 0);   // one kind per capsule, any mix by air
       default: return false;
     }
   }
@@ -232,27 +234,35 @@ export class Machines {
     e.active = 1; e.status = STATUS.WORKING;
   }
 
-  // ------------------------------------------------------------------ launchers
+  // ------------------------------------------------------------------ launchers and airfields
+  // An airfield is a launcher whose capsule is an aircraft: it also has to fly home before the next trip, needs power only to
+  // take off, carries a mix of items, and leaves part full if nothing more turns up for a while.
 
-  flightTicks(a, b) { return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y) / 12 * TPS); }
+  flightTicks(a, b) {
+    const d = Math.hypot(a.x - b.x, a.y - b.y), speed = BUILDINGS[a.type].flies;
+    return speed ? (d / speed + 3) * TPS : Math.max(1, d / 12 * TPS);
+  }
   launcher(e, rt) {
     const g = this.game, def = BUILDINGS[e.type], sat = this.sat(e, rt);
     const holds = total(e.out);
     if (holds) this.rotate(e, rt, e.out);
     if (!e.link) {
       rt.busy = false; e.progress = 0; e.active = 0;
+      if (def.flies) { rt.charge = 1; rt.acc = 0; }
       e.status = rt.inbound || holds ? STATUS.WORKING : STATUS.NO_LINK;
       return;
     }
-    const to = g.ents[e.link], other = g.rt[to.id], ready = rt.count >= def.batch;
-    if (rt.charge < 1) rt.charge = Math.min(1, rt.charge + sat / this.flightTicks(e, to));
-    if (ready && rt.charge >= 1 && sat > 0 && total(to.out) + other.inbound + def.batch <= 2 * def.batch) {
-      const item = e.inv.findIndex((n) => n > 0);
-      g.capsules.push({ from: e.id, to: to.id, item, n: def.batch, t: 0 });
-      e.inv[item] = 0; rt.count = 0; rt.charge = 0; other.inbound += def.batch;
+    const to = g.ents[e.link], other = g.rt[to.id], air = def.flies > 0;
+    if (rt.charge < 1) rt.charge = Math.min(1, rt.charge + (air ? 0.5 : sat) / this.flightTicks(e, to));
+    if (air) rt.acc = rt.charge >= 1 && rt.count > 0 ? rt.acc + 1 / TPS : 0;
+    const ready = rt.count >= def.batch || (air && rt.acc >= PATIENCE);
+    if (ready && rt.charge >= 1 && sat > 0 && total(to.out) + other.inbound + rt.count <= 2 * def.batch) {
+      for (let item = 1; item < e.inv.length; item++) if (e.inv[item]) { g.capsules.push({ from: e.id, to: to.id, item, n: e.inv[item], t: 0 }); e.inv[item] = 0; }
+      other.inbound += rt.count;
+      rt.count = 0; rt.charge = 0;
     }
     rt.busy = rt.charge < 1 || ready;
-    e.progress = rt.charge < 1 ? rt.charge : 0;
+    e.progress = air ? rt.charge : rt.charge < 1 ? rt.charge : 0;
     if (rt.charge < 1) this.working(e, sat); else this.resting(e, sat, ready ? STATUS.FULL : STATUS.IDLE);
   }
   flights() {
@@ -276,7 +286,11 @@ export class Machines {
   }
 }
 
-export function canThrow(a, b) { return BUILDINGS[b.type].kind === 'launcher' && Math.hypot(a.x - b.x, a.y - b.y) <= BUILDINGS[a.type].range; }
+/** Whether a can send to b: like to like, and launchers only within range. */
+export function canThrow(a, b) {
+  const p = BUILDINGS[a.type], q = BUILDINGS[b.type];
+  return q.kind === 'launcher' && !p.flies === !q.flies && (p.flies > 0 || Math.hypot(a.x - b.x, a.y - b.y) <= p.range);
+}
 
 /** The commonest ore a drill or well would work here: { item, tiles }. For wells, item is 0. */
 export function survey(g, def, x, y) {

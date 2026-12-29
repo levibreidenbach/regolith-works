@@ -60,7 +60,9 @@ export function explain(game, e) {
       if (d.kind === 'annex')
         return ['Not joined to the Core', 'Place it against the Core or another annex.', true];
       if (d.kind === 'launcher')
-        return ['No target', 'Choose a launcher to throw to, or leave it as a receiver.', true];
+        return d.flies
+          ? ['No route', 'Choose an airfield to fly to, or leave it for others to land at.', true]
+          : ['No target', 'Choose a launcher to throw to, or leave it as a receiver.', true];
       return ['Missing its other end', 'Place the matching end in line with it.', true];
     default:
       if (d.kind === 'annex') return ['Part of the Core', 'Whatever arrives here goes into the Core.'];

@@ -22,6 +22,9 @@ import { MISSIONS, missionDone } from './missions.js';
 
 const HAS_FILTER = new Set(['sorter', 'unloader']);
 const BELTISH = new Set(['belt', 'bridge', 'splitter', 'sorter', 'overflow']);
+const MAX_ROUTES = 8;
+const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+const compass = (dx, dy) => COMPASS[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
 const BASIC_ITEMS = 6; // the ores, always offered in the item list
 
 export class Inspector {
@@ -271,7 +274,29 @@ export class Inspector {
   }
   targetPart(e) {
     const aim = () => this.ui.tools.select({ kind: 'link', id: e.id });
-    return h('button.btn', { onclick: aim }, svg('target', 18), e.link ? 'Change target' : 'Choose a target');
+    const pick = h('button.btn', { onclick: aim }, svg('target', 18), e.link ? 'Change target' : 'Choose a target');
+    return BUILDINGS[e.type].flies ? h('div.routes', pick, this.routes(e)) : pick;
+  }
+  /** Airfields can be far apart, so offer the others as a list too, nearest first. */
+  routes(e) {
+    const { ui } = this;
+    const { game, tools } = ui;
+    const far = (o) => Math.hypot(o.x - e.x, o.y - e.y);
+    const others = game.ents.filter((o) => o && o !== e && o.type === e.type).sort((a, b) => far(a) - far(b));
+    const fly = (o) => {
+      const cfg = { linkDx: o.x - e.x, linkDy: o.y - e.y };
+      tools.apply([{ op: 'config', x: e.x, y: e.y, cfg }], 'click');
+      this.show(e.id);
+    };
+    const name = (o) => `${Math.round(far(o))} tiles ${compass(o.x - e.x, o.y - e.y)}`;
+    return others.slice(0, MAX_ROUTES).map((o) =>
+      h(
+        `button.btn.slim${o.id === e.link ? '.on' : ''}`,
+        { onclick: () => fly(o), 'aria-pressed': String(o.id === e.link) },
+        svg('plane', 16),
+        name(o),
+      ),
+    );
   }
   settingsPart(e) {
     const { clipboard, game } = this.ui;
@@ -348,7 +373,14 @@ export class Inspector {
     if (net)
       out.push(net.fluid ? `${FLUIDS[net.fluid].name}: ${fmt(net.amount)} of ${fmt(net.volume)}` : 'Empty');
     const to = d.kind === 'launcher' && g.ents[e.link];
-    if (to) out.push(`Throws to a launcher ${Math.round(Math.hypot(to.x - e.x, to.y - e.y))} tiles away`);
+    if (to) {
+      const far = Math.round(Math.hypot(to.x - e.x, to.y - e.y));
+      out.push(
+        d.flies
+          ? `Flies to an airfield ${far} tiles away. Up to ${fmt((d.batch * 60) / (2 * (far / d.flies + 3)))} items a minute`
+          : `Throws to a launcher ${far} tiles away`,
+      );
+    }
     const m = RECIPES[e.recipe]?.mission;
     if (m)
       out.push(

@@ -448,16 +448,16 @@ export class Tools {
       return;
     }
     const e = P.entityAt(g, a.x, a.y),
-      range = BUILDINGS[from.type].range;
-    let text = 'Tap the launcher to throw to',
+      { range = Infinity, flies } = BUILDINGS[from.type];
+    let text = flies ? 'Pick the airfield to fly to' : 'Tap the launcher to throw to',
       bad = false,
       ok = false;
-    if (e && e.id !== from.id && BUILDINGS[e.type].kind === 'launcher') {
+    if (e && e.id !== from.id && BUILDINGS[e.type].kind === 'launcher' && !BUILDINGS[e.type].flies === !flies) {
       const d = Math.hypot(e.x - from.x, e.y - from.y);
       ok = d <= range;
       bad = !ok;
       text = ok
-        ? `Throw to this one, ${Math.round(d)} tiles away`
+        ? `${flies ? 'Fly' : 'Throw'} to this one, ${Math.round(d)} tiles away`
         : `Too far: ${Math.round(d)} tiles, and the limit is ${range}`;
     }
     this.plan = { target: ok ? e : null };

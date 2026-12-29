@@ -10,7 +10,7 @@ export const BELT_TINT = ['#a596b0', '#f0b04a', '#45d3c6'];
 // One accent colour per family.
 export const ACCENT = {
   core: '#37c9bd', belt1: '#7d6e8a', belt2: '#f0b04a', belt3: '#45d3c6', bridge1: '#a596b0', bridge2: '#f0b04a', bridge3: '#45d3c6',
-  splitter: '#cfc4d6', sorter: '#cfc4d6', overflow: '#cfc4d6', container: '#7f7aa3', unloader: '#7f7aa3', launcher: '#5b62c4',
+  splitter: '#cfc4d6', sorter: '#cfc4d6', overflow: '#cfc4d6', container: '#7f7aa3', unloader: '#7f7aa3', launcher: '#5b62c4', airfield: '#5aa9dc',
   drill1: '#eda93b', drill2: '#eda93b', drill3: '#eda93b', smelter1: '#d95f43', smelter2: '#d95f43',
   assembler1: '#4d8fe0', assembler2: '#4d8fe0', assembler3: '#4d8fe0', chem1: '#55b86c', chem2: '#55b86c', refinery: '#9166cf', silo: '#b9b2ae',
   pipe: '#b7b0c4', pipe_bridge: '#b7b0c4', tank: '#b7b0c4', pump: '#2f9fb0', well: '#55465f',
@@ -129,6 +129,21 @@ export const PARTS = {
   }],
   capsule: [1.0, 1.0, (c) => {
     drum(c, 0, -0.02, 0.4, '#f3ece4', 0.06); circ(c, 0, -0.02, 0.29); c.lineWidth = 0.09; c.strokeStyle = '#5b62c4'; c.stroke(); fillC(c, 0, -0.02, 0.13, '#ffb84d');
+  }],
+  // Cargo aircraft, nose to the east: a stubby lifter with a glass cabin, twin tail and two big tilted rotors.
+  plane: [4.6, 4.6, (c) => {
+    slab(c, -0.42, -1.72, 0.84, 3.44, 0.36, '#e7dfe6', 0.1);                                    // wing
+    slab(c, -1.86, -0.86, 0.5, 1.72, 0.2, '#5aa9dc', 0.08);                                     // tail
+    slab(c, -1.9, -0.52, 3.55, 1.04, 0.5, WHITE, 0.14);                                         // body
+    fillR(c, -1.5, -0.1, 2.3, 0.2, 0.1, '#5aa9dc');
+    fillR(c, 0.92, -0.33, 0.5, 0.62, 0.24, '#33526e'); fillR(c, 0.98, -0.28, 0.34, 0.2, 0.1, 'rgba(190,226,255,.75)');
+    slab(c, -1.05, -0.36, 1.1, 0.7, 0.12, '#f0b04a', 0.06); for (const x of [-0.72, -0.28]) line(c, x, -0.3, x, 0.28, 0.05, '#b87a24');
+    for (const y of [-1.5, 1.5]) { drum(c, 0.08, y, 0.34, '#6a5975', 0.08); fillC(c, 0.08, y, 0.13, '#ffb84d'); }
+  }],
+  prop: [2.4, 2.4, (c) => {
+    fillC(c, 0, 0, 1.12, 'rgba(235,240,250,.16)');
+    c.lineCap = 'round'; for (let i = 0; i < 3; i++) { const a = i * TAU / 3; line(c, 0, 0, Math.cos(a) * 1.04, Math.sin(a) * 1.04, 0.15, 'rgba(60,48,72,.72)'); }
+    fillC(c, 0, 0, 0.15, INK2);
   }],
   arrowF: [0.8, 0.8, (c) => glyph(c, 'f')], arrowS: [0.8, 0.8, (c) => glyph(c, 's')], arrowO: [0.8, 0.8, (c) => glyph(c, 'o')], arrowT: [0.8, 0.8, (c) => glyph(c, 't')],
   rocket: [1.8, 3.2, (c) => rocket(c)],
@@ -282,6 +297,13 @@ const BODY = {
     slab(c, -0.34, -0.3, 0.68, 0.48, 0.12, WHITE, 0.06); fillR(c, -0.16, -0.14, 0.32, 0.1, 0.05, INK);
   },
   unloader(c) { slab(c, -0.42, -0.42, 0.84, 0.84, 0.2, '#7f7aa3', 0.09); well(c, -0.25, -0.28, 0.5, 0.5, 0.12, INK, 0.03); },
+  airfield(c) {
+    base(c, 4, '#5d5168', 0.5); well(c, -1.72, -1.74, 3.44, 3.34, 0.5, '#4a3f55', 0.05);
+    c.lineWidth = 0.13; c.strokeStyle = '#f3ece4'; circ(c, 0, -0.07, 1.36); c.stroke();
+    c.lineWidth = 0.09; c.setLineDash([0.34, 0.26]); c.strokeStyle = '#5aa9dc'; circ(c, 0, -0.07, 1.08); c.stroke(); c.setLineDash([]);
+    for (const a of [0, 1, 2, 3]) { c.save(); c.translate(0, -0.07); c.rotate(a * TAU / 4 + TAU / 8); chevron(c, 0.62, 0, Math.PI, 0.2, '#f0b04a', 0.12); c.restore(); }
+    for (const x of [-1.52, 1.52]) for (const y of [-1.56, 1.42]) drum(c, x, y, 0.17, '#5aa9dc', 0.05);
+  },
   launcher(c) {
     base(c, 3, WHITE, 0.6); 
     for (let i = 0; i < 4; i++) { c.save(); c.rotate(i * TAU / 4 + TAU / 8); slab(c, 0.95, -0.24, 0.62, 0.48, 0.14, '#5b62c4', 0.05); c.restore(); }
@@ -413,6 +435,7 @@ const MAP = {
   launch(c, s) { fillC(c, 0, 0, s * 0.42, '#f2c53d'); fillC(c, 0, 0, s * 0.35, '#3d3346'); poly(c, [[0, -1.3], [0.42, -0.4], [0.42, 0.7], [0.8, 1.2], [-0.8, 1.2], [-0.42, 0.7], [-0.42, -0.4]]); softPoly(c, 0.1, '#ffffff'); poly(c, [[0, -1.3], [0.36, -0.55], [-0.36, -0.55]]); softPoly(c, 0.1, '#d95f43'); },
   container(c, s) { for (const y of [-0.27, 0, 0.27]) fillR(c, -s * 0.32, y * s - s * 0.07, s * 0.64, s * 0.14, 0.05, '#c9c4e2'); },
   unloader(c) { chevron(c, 0, 0, 0, 0.17, '#ffe3b8', 0.15); },
+  airfield(c, s) { fillC(c, 0, 0, s * 0.36, WHITE); fillC(c, 0, 0, s * 0.29, '#4a3f55'); fillR(c, -s * 0.2, -s * 0.045, s * 0.4, s * 0.09, 0.1, WHITE); fillR(c, -s * 0.045, -s * 0.24, s * 0.09, s * 0.48, 0.1, WHITE); },
   launcher(c, s) { fillC(c, 0, 0, s * 0.34, '#e4e6fb'); fillC(c, 0, 0, s * 0.24, INK2); fillC(c, 0, 0, s * 0.11, '#ffb84d'); },
   pump(c, s, a) { fillC(c, 0, 0, s * 0.32, '#e9f6f6'); fillC(c, 0, 0, s * 0.2, dark(a, 0.2)); },
   well(c, s) { line(c, -s * 0.28, s * 0.12, s * 0.28, -s * 0.16, s * 0.15, '#f0b04a'); fillC(c, 0, -0.02 * s, s * 0.09, WHITE); },
@@ -463,6 +486,7 @@ export function drawBuilding(c, b, port = true) {
     case 'chem2': fillC(c, -0.3, 0.32, 0.12, '#c9f8dc'); fillC(c, 0.32, 0.18, 0.09, '#c9f8dc'); fillC(c, 0.1, 0.52, 0.07, '#c9f8dc'); break;
     case 'silo': part('rocket', 0, -0.1); break;
     case 'launcher': part('capsule', 0, -0.08); break;
+    case 'airfield': part('plane', 0, -0.1, -TAU / 8); break;
     case 'pump': part('impeller', 0, -0.07); break;
     case 'well': part('crank', -0.72, 0.62, 0.7); part('beam', 0, -0.38, -0.12); break;
     case 'burner': part('fan', 0.38, -0.44, 0.3); fire(c, -0.3, 0.42, 0.13, 0.15); fire(c, 0.02, 0.4, 0.15, 0.17); fire(c, 0.32, 0.42, 0.13, 0.15); break;

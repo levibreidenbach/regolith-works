@@ -9,6 +9,7 @@ import { beltPoint, P } from './beltpath.js';
 import * as sh from './shaders.js';
 import { Particles, SMOKE, SPARK, DUST, RING, WIND } from './particles.js';
 import { Launches } from './launch.js';
+import { aircraftAt, tripTicks } from './aircraft.js';
 import { CS, Writer, WORDS, OLD, WHITE_PX, rgba, typeInfo, buildChunk, pipeMask, worldFields, noiseTexture } from './chunks.js';
 
 const ST = { WORKING: 0, IDLE: 1, FULL: 2, NO_POWER: 3, NO_RECIPE: 4, LOW_POWER: 5, NO_FUEL: 6, NO_ORE: 7, NO_LINK: 8 }; // as in the contract
@@ -36,6 +37,7 @@ export class Renderer {
     this.A = new Writer(4096); this.B = new Writer(1024); this.wires = new Writer(256); this.items = new Float32Array(3 * 16384); this.gb = new Uint16Array(4 * 256);
     this.G = new Writer(256); this.settings = { particles: true, shadows: true, motion: true }; this.shadowsWere = true;
     this.lean = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; this.fx = new Particles(this.lean ? 1200 : 3072); this.launch = new Launches(this.fx);
+    this.fields = []; this.fieldsAt = -1; this.flight = {}; this.spin = {}; // airfields, and scratch space for their aircraft
     this.births = new Float32Array(1024).fill(OLD); this.types = new Uint8Array(1024); this.loose = new Uint8Array(1024); this.seen = new Uint32Array(1024); this.frameNo = 0; this.opt = { births: null, types: null, loose: null, now: 0, shadows: true };
     this.fades = Array.from({ length: 48 }, () => ({ type: 0, x: 0, y: 0, t: 9 })); this.fadeAt = 0; this.burst = 0; this.wave = { x: 0, y: 0, t: -9 }; this.eye = { x: 0, y: 0, zoom: 1 }; this.corePulse = 9; this.drift = { x: 0, y: 0 }; this.beat = 1 / 60; this.air = 1; this.airy = true;
     this.act = new Float32Array(1024); this.phase = new Float32Array(1024); this.aux = new Float32Array(1024); this.badge = new Float32Array(1024); this.last = new Float32Array(1024); this.owner = new Uint8Array(1024);
@@ -201,7 +203,7 @@ export class Renderer {
     const nItems = zoom > 4.2 ? this.collectItems(alpha, x0 - 0.5, x1 + 0.5, y0 - 0.5, y1 + 0.5) : 0;
     A.n = B.n = G.n = 0; this.ng = 0; this.pulse = 0.5 + 0.5 * Math.sin(time * 4);
     if (map < 1) this.collectParts(dts, dt, zoom, x0, x1, y0, y1, ov, time); else this.collectFar(dt, zoom, ov, x0, x1, y0, y1);
-    this.collectFades(dt); this.collectCapsules(alpha, zoom, dts); this.launch.draw(B, this.S, time); this.collectView(cam, view, zoom, time, x0, x1, y0, y1);
+    this.collectFades(dt); this.collectCapsules(alpha, zoom, dts); this.collectAircraft(alpha, zoom, dts); this.launch.draw(B, this.S, time); this.collectView(cam, view, zoom, time, x0, x1, y0, y1);
     let cover = ov === 'power' ? 1 : 0; if (!cover && view.ghosts) for (const q of view.ghosts) { const t = this.info[q.type]; if (t && t.kind === 'pylon') { cover = 0.7; break; } if (t && t.needsPower) cover = 0.45; }
     if (!cover && view.hover) { const e = g.ents[view.hover]; if (e && this.info[e.type].kind === 'pylon') cover = 0.7; }
     if (cover) this.updateCoverage(time);
@@ -287,6 +289,7 @@ export class Renderer {
         case 'well': A.sprite(S.crank, x - 0.72, y + 0.62, ph * 2.2 % TAU); A.sprite(S.beam, x, y - 0.38, 0.17 * Math.sin(ph * 2.2)); break;
         case 'tank': { const n = g.nets.get(e.net), f = n && n.volume ? clamp01(n.amount / n.volume) : 0; const v = this.aux[id] += (Math.sqrt(f) - this.aux[id]) * Math.min(1, dt * 4); if (v > 0.03) { A.push(x, y - 0.06, 0.8 * v, 0.8 * v, 9, 0, 0, 0, this.netColor(e.net), 0, 1); } break; }
         case 'core': { if (lit) G.glow(x, y, 4.2, 4.2, fade(C.tealGlow, 0.14 * lit)); A.sprite(S.coreRing, x, y - 0.06, time * 0.35 % TAU, fade(WHITE_PX, 0.5)); const k = (time * 0.4) % 1; A.box(x, y - 0.08, 0.75 + k * 0.65, 0.75 + k * 0.65, 9, fade(C.pulse, Math.sin(k * Math.PI) * 0.7), 0.03, 0.06); break; }
+        case 'airfield': if (a > 0.03) { const l = 0.5 + 0.5 * Math.sin(time * 4); for (const lx of [-1.52, 1.52]) for (const ly of [-1.6, 1.38]) A.box(x + lx, y + ly, 0.07, 0.07, 9, fade(C.white, 0.25 + 0.75 * l), 0.04); } break;
         case 'launcher': { let n = 0; if (e.inv) for (let i = 1; i < e.inv.length; i++) n += e.inv[i]; if (e.out) for (let i = 1; i < e.out.length; i++) n += e.out[i]; const v = this.aux[id] += (Math.min(1, n / t.b.batch) - this.aux[id]) * Math.min(1, dts * 4); if (v > 0.02) A.sprite(S.capsule, x, y - 0.08, 0, fade(WHITE_PX, v * 3), 0.65 + 0.35 * v); break; }
         case 'silo': this.silo(e, id, x, y, a, dts); break;
         case 'booster': { const k = (ph * 0.55) % 1; if (lit && a > 0.03) G.glow(x, y, 3, 3, fade(C.limeGlow, 0.22 * a * lit)); A.sprite(S.boostFin, x, y - 0.06, ph * 3 % TAU, fade(WHITE_PX, 0.55 + 0.45 * a)); A.box(x, y - 0.06, 0.22, 0.22, 9, fade(C.lime, 0.4 + 0.6 * a), 0.06); if (a > 0.03) { A.glow(x, y - 0.06, 0.8, 0.8, fade(C.limeGlow, a * 0.7)); A.box(x, y - 0.06, 0.35 + k * 0.95, 0.35 + k * 0.95, 9, fade(C.lime, Math.sin(k * Math.PI) * 0.55 * a), 0.03, 0.05); } break; }
@@ -343,10 +346,29 @@ export class Renderer {
     const goal = p > 0 ? 0.6 + 0.4 * p : Math.min(1, parts / (need || 50)) * 0.6, k = this.aux[id] += Math.max(-dts, Math.min(dts * 0.5, goal - this.aux[id])), H = s.hh * z;
     if (k > 0.004) { const v = s.v1 - (s.v1 - s.v0) * k, hh = H * k; A.push(x, y - 0.1 + H - hh, s.hw * z, hh, s.u0, v, s.u1, s.v1, WHITE_PX, 0, 0); if (k < 0.995 && a > 0.01) { A.box(x, y - 0.1 + H - 2 * hh, 0.7 * (final ? 1.4 : z), 0.035, 0.03, fade(C.fireB, a * 0.9), 0.02); if (this.settings.particles && this.zoomNow > 15 && dts > 0 && Math.random() < dts * 5) this.sparks(x + (Math.random() - 0.5), y - 0.1 + H - 2 * hh, 0, 2, C.spark, 2); } }
   }
+  /** Aircraft fly above everything else, so they are drawn with the capsules. */
+  collectAircraft(alpha, zoom, dts) {
+    const g = this.game, A = this.B, S = this.S;
+    if (this.fieldsAt !== g.version) { this.fieldsAt = g.version; this.fields = g.ents.filter((e) => e && this.info[e.type].b.flies && e.link); }
+    for (const e of this.fields) {
+      const to = g.ents[e.link]; if (!to) continue; // no route, no aircraft: the pad stays clear for others to land on
+      const p = e.progress > 0 && e.progress < 1 ? Math.max(1e-6, e.progress - (1 - alpha) / tripTicks(e, to)) : 1;
+      const f = aircraftAt(e, to, p, this.flight), lift = f.height * 5, y = f.y - 0.1 - lift, k = (1 + f.height * 0.35) * Math.max(1, 7 / zoom);
+      if (f.x < this.vx0 - 5 || f.x > this.vx1 + 5 || y > this.vy1 + 5 || f.y < this.vy0 - 5) continue;
+      const flying = p < 1, turn = this.spin[e.id] = (this.spin[e.id] || 0) + dts * (flying ? 26 : 0);
+      A.sprite(S.plane, f.x + 0.12 + lift * 0.5, f.y + 0.16 + lift * 0.32, f.angle, fade(C.shadow, 1 - f.height * 0.45), k);
+      A.sprite(S.plane, f.x, y, f.angle, WHITE_PX, k);
+      const cos = Math.cos(f.angle), sin = Math.sin(f.angle);
+      for (const side of [-1.5, 1.5]) A.sprite(S.prop, f.x + (0.08 * cos - side * sin) * k, y + (0.08 * sin + side * cos) * k, turn * side, WHITE_PX, k);
+      if (flying && f.height < 0.5 && dts > 0 && zoom > 10 && this.settings.particles) { // rotor wash
+        for (let i = 0; i < 2; i++) { const b = Math.random() * TAU, v = 2.5 + Math.random() * 2.5; this.fx.add(DUST, f.x + Math.cos(b) * 1.6, f.y + Math.sin(b) * 1.6, Math.cos(b) * v, Math.sin(b) * v, 0.6 + Math.random() * 0.5, 0.16, 0.7, C.dust, 0, 0, 3); }
+      }
+    }
+  }
   collectCapsules(alpha, zoom, dts) {
     const g = this.game, A = this.B, S = this.S;
     for (const c of g.capsules) {
-      const p = g.ents[c.from], q = g.ents[c.to]; if (!p || !q) continue; const ax = p.x + this.info[p.type].size / 2, ay = p.y + this.info[p.type].size / 2, bx = q.x + this.info[q.type].size / 2, by = q.y + this.info[q.type].size / 2, d = Math.hypot(bx - ax, by - ay) || 1;
+      const p = g.ents[c.from], q = g.ents[c.to]; if (!p || !q || this.info[p.type].b.flies) continue; const ax = p.x + this.info[p.type].size / 2, ay = p.y + this.info[p.type].size / 2, bx = q.x + this.info[q.type].size / 2, by = q.y + this.info[q.type].size / 2, d = Math.hypot(bx - ax, by - ay) || 1;
       const t = clamp01(c.t - (1 - alpha) * 0.4 / d), x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = 4 * t * (1 - t), h = z * Math.min(9, 2 + d * 0.16), k = 1 + z * 0.5, m = Math.max(1, 9 / zoom);
       if (x < this.vx0 - 3 || x > this.vx1 + 3 || y < this.vy0 - 3 || y - h > this.vy1 + 12) continue;
       if (dts > 0 && zoom > 8 && this.settings.particles) { // a thin trail, and a kick of dust at either end
@@ -411,7 +433,7 @@ export class Renderer {
       const W = g.W, at = new Map(), pipes = new Set(); at.exits = new Set(); let prev = null;
       for (const q of gs) { const t = this.info[q.type]; if (t.kind === 'belt') at.set(q.y * W + q.x, q.rot); else if (t.pipe) pipes.add(q.y * W + q.x); else if (t.kind === 'bridge') { if (prev && prev.type === q.type && prev.rot === q.rot && (q.x - prev.x) * DX[q.rot] + (q.y - prev.y) * DY[q.rot] > 0) { at.exits.add(q.y * W + q.x); prev = null; } else prev = q; } }
       for (const q of gs) { const t = this.info[q.type]; if (t.kind === 'booster') this.reach(q.x, q.y, t.b, q.ok, ln); if (t.kind === 'pylon') { const h = t.size / 2; this.reach(q.x, q.y, t.b, q.ok, ln); let n = 0; for (const e of this.pylons) { const b = this.info[e.type].b, d = Math.hypot(e.x + b.size / 2 - q.x - h, e.y + b.size / 2 - q.y - h); if (d <= Math.min(b.link, t.b.link) + 1e-6 && n++ < 8) this.wire(B, q.x + h, q.y + h, e.x + b.size / 2, e.y + b.size / 2, d, C.okLine); } }
-        this.ghost(q.type, q.x, q.y, q.rot, q.ok ? 1 : 2, at, pipes); if (t.kind === 'launcher') B.box(q.x + 1.5, q.y + 1.5, t.b.range, t.b.range, 999, C.okLine, 0, ln); }
+        this.ghost(q.type, q.x, q.y, q.rot, q.ok ? 1 : 2, at, pipes); if (t.kind === 'launcher' && t.b.range) B.box(q.x + 1.5, q.y + 1.5, t.b.range, t.b.range, 999, C.okLine, 0, ln); }
     }
     if (view.selected && view.selected.size) this.outline(view.selected, Math.max(0.05, 2 / zoom));
     const hv = view.hover ? g.ents[view.hover] : null;

@@ -2,7 +2,7 @@
 import { BUILDINGS, I, F, TPS } from '../data.js';
 import { drawOf } from './boost.js';
 
-const CELL = 32;               // pylons are kept in buckets of 32x32 tiles
+const CELL = 12, ROW = 1024;   // pylons are kept in buckets of 12x12 tiles
 const FUEL = BUILDINGS.map((b) => ({
   items: Object.entries(b.burns || {}).map(([k, kj]) => [I[k], kj]),
   fluids: Object.entries(b.burnsFluid || {}).map(([k, kj]) => [F[k], kj]),
@@ -26,7 +26,7 @@ export class Power {
   near(e, reach, visit) {
     const cx0 = Math.floor((e.x - reach) / CELL), cx1 = Math.floor((e.x + e.size + reach) / CELL);
     const cy0 = Math.floor((e.y - reach) / CELL), cy1 = Math.floor((e.y + e.size + reach) / CELL);
-    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) { const list = this.buckets.get(cy * 64 + cx); if (list) for (const p of list) visit(p); }
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) { const list = this.buckets.get(cy * ROW + cx); if (list) for (const p of list) visit(p); }
   }
 
   rebuild() {
@@ -38,7 +38,7 @@ export class Power {
       const def = BUILDINGS[e.type];
       if (def.kind === 'pylon') {
         pylons.push(e); root.set(e.id, e.id);
-        const key = Math.floor(e.y / CELL) * 64 + Math.floor(e.x / CELL);
+        const key = Math.floor(e.y / CELL) * ROW + Math.floor(e.x / CELL);
         if (!this.buckets.has(key)) this.buckets.set(key, []);
         this.buckets.get(key).push(e);
       } else if (def.kind === 'generator') this.gens.push(e);
