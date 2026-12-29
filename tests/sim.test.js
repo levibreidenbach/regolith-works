@@ -250,14 +250,14 @@ test('refinery and chemical plant run on pipes: fluid in at the back, out at the
   near(at(g, 214, 201).inv[I.plastic], 40, 8, 'naphtha for 0.75 crafts a second, two plastic each');
 });
 
-test('launchers throw batches of 60 and links survive removal and undo', () => {
+test('launchers throw full batches and links survive removal and undo', () => {
   const g = sandbox();
   build(g, place('container', 200, 200, 0), place('launcher', 202, 200, 0, { linkDx: 48, linkDy: 0 }), place('launcher', 250, 200, 0), place('container', 253, 201, 0), place('substation', 203, 204), ...[0, 1, 2, 3].map((i) => place('solar', 200 + 3 * i, 207)));
   fill(g, 200, 200, { gear: 300 });
   const a = at(g, 202, 200), b = at(g, 250, 200);
   assert.equal(a.link, b.id);
-  run(g, 100);
-  assert.equal(g.capsules.length, 1); assert.equal(g.capsules[0].n, 60);
+  run(g, 160);
+  assert.equal(g.capsules.length, 1); assert.equal(g.capsules[0].n, 100);
   run(g, 900);
   assert.equal(at(g, 253, 201).inv[I.gear], 300);
   const r = build(g, { op: 'remove', x: 250, y: 200 });

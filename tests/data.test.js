@@ -104,9 +104,19 @@ test('goals can be done in order with the research their hints lead to', () => {
   for (const g of GOALS) {
     if (g.type === 'research') needs(g.what).forEach(k => done.add(k));
     else {
-      const has = () => { const c = capability(done); return g.type === 'build' ? c.usable.has(g.what) : c.items.has(g.type === 'launch' ? 'orbital_data' : g.what); };
+      // A mission leads to the tech that teaches it; its payload must then be possible to make.
+      const item = g.what;
+      if (g.type === 'mission') {
+        assert.ok(RECIPES[R[item]].mission, `${item} is not a mission`);
+        needs(TECHS.find(t => t.recipes.includes(item)).key).forEach(k => done.add(k));
+        const c = capability(done);
+        for (const k of Object.keys(RECIPES[R[item]].in)) assert.ok(c.items.has(k), `${item} needs ${k}`);
+        for (const k of Object.keys(RECIPES[R[item]].fin)) assert.ok(c.fluids.has(k), `${item} needs ${k}`);
+        continue;
+      }
+      const has = () => { const c = capability(done); return g.type === 'build' ? c.usable.has(g.what) : c.items.has(g.type === 'launch' ? 'orbital_data' : item); };
       if (!has()) {
-        const item = g.what, before = [...done];
+        const before = [...done];
         assert.ok(techFor[item], `"${g.text}" has no tech that leads to it`);
         needs(techFor[item]).forEach(k => done.add(k));
         console.log(`goal "${g.text}" also needs: ${[...done].filter(k => !before.includes(k)).join(', ')}`);

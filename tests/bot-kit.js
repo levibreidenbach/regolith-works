@@ -557,9 +557,10 @@ export class Bot {
     for (let i = 0; i < ops.length; i += 25) this.buy(ops.slice(i, i + 25), `${belt} upgrade`);
     return ops.length;
   }
-  /** Take out the machines of a lane that make one thing. */
+  /** Take out the machines of a lane that make one thing. fill() puts them back. */
   retire(name, tag) {
     const L = this.lanes[name], gone = L.machines.filter((m) => m[2] === tag);
+    for (const [x, y] of gone) { const e = this.at(x, y); L.todo.push({ ...this.op(BUILDINGS[e.type].key, x, y, e.rot, { recipe: tag }), tag }); }
     this.g.apply(gone.map(([x, y]) => ({ op: 'remove', x, y })));
     L.machines = L.machines.filter((m) => m[2] !== tag);
     this.note('remove', `${gone.length} x ${tag} from ${name}`);

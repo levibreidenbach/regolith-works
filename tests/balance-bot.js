@@ -37,7 +37,7 @@ export class Player extends Bot {
     this.field('coal', { units: 6, to: L });
     this.fill('power', 1);
   }
-  asm(recipe) { return { key: this.best('assembler1', 'assembler2', 'assembler3'), recipe }; }
+  asm(recipe) { return { key: this.best('assembler1', 'assembler2', ...(this.stock('processor') > 300 ? ['assembler3'] : [])), recipe }; }
   rows(...pairs) { return pairs.map(([l, r]) => ({ size: 3, left: l && this.asm(l), right: r && this.asm(r) })); }
   firstKits() {
     this.order.push('circuits', 'storage', 'sorting', 'logistics', 'steel', 'electric_mining', 'mining1');
@@ -220,7 +220,7 @@ export class Player extends Bot {
     this.demolish('basic'); this.demolish('gears');
     this.mall('circuits3', 'circuit', ['iron_plate', 'wire'], 3);
     this.acidLane('chips', 'processor', 4, ['sulfur', 'plastic', 'circuit']);
-    this.acidLane('cells', 'battery', 3, ['sulfur', 'iron_plate', 'copper_plate']);
+    this.acidLane('cells', 'battery', 1, ['sulfur', 'iron_plate', 'copper_plate']);
     this.mall('advanced2', 'kit_advanced', ['battery', 'processor'], 2);
     this.field('titanium_ore', { units: 8, smelter: 'smelter2', to: this.lanes.advanced2 });
     this.tech('boosters');
@@ -236,9 +236,10 @@ export class Player extends Bot {
     this.upgrade('chem1', 'chem2', 40);
     this.demolish('steel');
     this.tech('control', 9000);
-    this.mall('control', 'control_unit', ['battery', 'processor'], 2, { solo: true });
+    this.mall('control', 'control_unit', ['battery', 'processor'], 1, { solo: true });
     this.field('quartz', { units: 6, smelter: 'smelter2', to: this.lanes.control, belt: 'belt2' });
     this.tech('rocketry', 12000);
+    for (const k of ['acid', 'advanced2']) this.retire(k, 'kit_advanced');      // the silo needs their processors first
     this.wet('rocket_fuel', [this.pair('refinery', 'fuel', 4, 'crude'), this.pair('refinery', 'fuel', 4, 'crude'), this.pair('chem1', 'rocket_fuel', 3, 'naphtha'), this.pair('chem1', 'rocket_fuel', 3, 'naphtha'), this.pair('chem1', 'rocket_fuel', 3, 'naphtha')], { near: oil, fluids: ['crude', 'naphtha'], solo: true });
     const L = this.lane('silo', [{ size: 5, right: { key: 'silo', recipe: 'launch' } }], { belt: 'belt2' });
     this.mall('rocket', 'rocket_part', [], 2, { out: 'silo' });
@@ -247,6 +248,7 @@ export class Player extends Bot {
     this.chain('control', 'rocket', 'belt2');
     this.ensurePower(5000);
     this.fill('silo');
+    for (const k of ['acid', 'advanced2']) this.fill(k);
     this.until(() => this.g.launches > 0, 7200, 'first launch');
   }
   fusion() {
