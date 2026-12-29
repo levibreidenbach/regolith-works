@@ -121,6 +121,7 @@ export class Machines {
   update() {
     if (this.dirty) this.rebuild();
     const L = this.lists, rt = this.game.rt;
+    this.game.fluids.ration();
     for (const e of L.drill) this.drill(e, rt[e.id]);
     for (const e of L.machine) this.craft(e, rt[e.id]);
     for (const e of L.pump) this.pump(e, rt[e.id]);
@@ -170,7 +171,7 @@ export class Machines {
     if (c.outI && e.out[c.outI] > 0) this.flush(e, c.outI);
     for (let k = 0; k < c.fluidIn.length; k++) {
       const f = c.fluidIn[k], full = Math.max(2 * c.fluidInN[k], 2 * TPS * rt.rate * c.fluidInN[k]), have = e.fluidIn[f];
-      if (have < full) e.fluidIn[f] += g.fluids.pull(rt, f, full - have);
+      if (have < full) e.fluidIn[f] += g.fluids.draw(rt, f, full - have);
     }
     if (c.fluidOut && e.fluidOut[c.fluidOut] > 0) e.fluidOut[c.fluidOut] -= g.fluids.push(rt, c.fluidOut, e.fluidOut[c.fluidOut]);
 

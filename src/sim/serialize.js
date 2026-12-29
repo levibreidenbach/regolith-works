@@ -1,6 +1,7 @@
 // Save format v1. Terrain is regenerated from the seed. Entities are stored as columns of small whole numbers
 // (delta + varint + base64); belts add their items, and machines a sparse object. Derived state is rebuilt on load.
 import { BELT_SLOTS as S } from '../data.js';
+import { newNet } from './fluids.js';
 
 // ---- columns of integers <-> text
 function pack(values) {
@@ -59,7 +60,7 @@ export function serialize(g) {
     world: g.injected ? { terrain: rle(g.terrain), ore: rle(g.ore), core: g.corePos } : null,
     ents: { id: dcol((e) => e.id), type: col((e) => e.type), x: dcol((e) => e.x), y: dcol((e) => e.y), look: col((e) => e.rot + 4 * e.bend + 16 * e.status + 256 * (e.isExit ? 1 : 0)) },
     belts: pack(items), turns: pack(turns), under, machines,
-    nets: { next: g.fluids.next, list: [...g.fluids.nets].map(([id, n]) => [id, n.fluid, n.amount]) },
+    nets: { next: g.fluids.next, list: [...g.fluids.nets].map(([id, n]) => (n.asked ? [id, n.fluid, n.amount, n.asked] : [id, n.fluid, n.amount])) },
     stock: [...g.stock], delivered: [...g.delivered], capsules: g.capsules.map((c) => ({ ...c })),
     ghosts: [...g.ghosts.values()].map((q) => ({ ...q, cfg: q.cfg ? { ...q.cfg } : undefined })),
     unlocked: [...g.unlocked], recipes: [...g.recipesUnlocked], tech: sparse(g.techLevel), bonus: { ...g.bonus },
@@ -104,7 +105,7 @@ export function restore(o, make) {
     if (m.fo) e.fluidOut = { ...m.fo };
     Object.assign(g.rt[m.i], m.s);
   }
-  for (const [id, fluid, amount] of o.nets.list) { g.fluids.nets.set(id, { fluid, amount, volume: 0 }); g.fluids.members.set(id, new Set()); }
+  for (const [id, fluid, amount, asked] of o.nets.list) { g.fluids.nets.set(id, newNet(fluid, amount, asked)); g.fluids.members.set(id, new Set()); }
   g.fluids.next = o.nets.next;
 
   // Derived state: belt kinds first, since targets depend on them.

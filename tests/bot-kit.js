@@ -32,23 +32,41 @@ export class Bot {
     this.joinable = new Map();                 // tile -> trunk { load, cap }
     this.patches = this.findPatches();
     this.waited = {};
+    this.banned = [];                          // places where a lane could not be connected
     this.docks = [g.core];                     // the Core and its annexes
-    // Leave room for an annex at each corner; each takes up only one of the Core's own sides.
-    this.corners = [];
-    const arms = [[], [], [], []];
-    for (let r = 0; r < 4; r++) for (const [dx, dy] of [[3, -4], [6, -5], [9, -6], [12, -7], [15, -8]]) {
-      let a = [dx, dy], b = [dx + 2, dy + 2];
-      for (let k = 0; k < r; k++) { a = [-a[1], a[0]]; b = [-b[1], b[0]]; }
-      const x = this.cx + Math.min(a[0], b[0]), y = this.cy + Math.min(a[1], b[1]);
-      let ok = true;
-      for (let q = -1; q < 4; q++) for (let p = -1; p < 4; p++) if (g.ore[(y + q) * g.W + x + p] || !this.dry(x + p, y + q)) ok = false;
-      if (!ok) break;
-      arms[r].push([x, y]);
-    }
-    for (let n = 0; n < 5; n++) for (const arm of arms) if (arm[n]) this.corners.push(arm[n]);
+    this.corners = this.planAnnexes(20);
     this.apron = new Uint8Array(g.W * g.H);    // approaches to the annexes: other traffic pays to cross them
     for (const [a, b] of this.corners) { this.reserve(a, b, a + 2, b + 2); for (let q = b - 4; q < b + 7; q++) for (let p = a - 4; p < a + 7; p++) this.apron[q * g.W + p] = 1; }
     this.keepout = new Map();                  // tiles beside a lane's pipes -> the fluid that must be able to get in
+  }
+
+  /** Places for annexes, best first. Each touches the Core or an earlier one, and is chosen for doors with open ground before them. */
+  planAnnexes(count, depth = 8) {
+    const g = this.g, docks = [this.g.core], out = [], taken = new Set(), rays = new Map(), key = (x, y) => y * g.W + x;
+    const clear = (x, y) => this.dry(x, y) && !taken.has(key(x, y));
+    const sides = (c) => { const l = []; for (let i = 0; i < c.size; i++) l.push([c.x + c.size, c.y + i, 1, 0], [c.x - 1, c.y + i, -1, 0], [c.x + i, c.y + c.size, 0, 1], [c.x + i, c.y - 1, 0, -1]); return l; };
+    const open = ([x, y, u, v]) => { for (let n = 0; n < depth; n++) if (!clear(x + u * n, y + v * n)) return false; return true; };
+    const add = (c) => {
+      docks.push(c); for (let j = 0; j < c.size; j++) for (let i = 0; i < c.size; i++) taken.add(key(c.x + i, c.y + j));
+      rays.clear();
+      for (const d of docks) for (const s of sides(d)) if (open(s)) for (let n = 0; n < depth; n++) { const t = key(s[0] + s[2] * n, s[1] + s[3] * n); rays.set(t, (rays.get(t) || 0) + 1); }
+    };
+    docks.length = 0; add(g.core);
+    while (out.length < count) {
+      let best = null;
+      for (const c of docks) for (let y = c.y - 3; y <= c.y + c.size; y++) for (let x = c.x - 3; x <= c.x + c.size; x++) {
+        if ((x === c.x - 3 || x === c.x + c.size) === (y === c.y - 3 || y === c.y + c.size)) continue;
+        let ok = true, lost = 0;
+        for (let j = 0; j < 3 && ok; j++) for (let i = 0; i < 3; i++) { const X = x + i, Y = y + j; if (!clear(X, Y) || g.ore[key(X, Y)]) { ok = false; break; } lost += rays.get(key(X, Y)) || 0; }
+        if (!ok) continue;
+        const gain = sides({ x, y, size: 3 }).filter(open).length;
+        const score = gain - Math.min(lost, 9) * 0.5 - 0.2 * Math.hypot(x + 1 - this.cx, y + 1 - this.cy);
+        if (!best || score > best.score) best = { x, y, score };
+      }
+      if (!best || best.score <= -4) break;
+      add({ x: best.x, y: best.y, size: 3 }); out.push([best.x, best.y]);
+    }
+    return out;
   }
 
   // ------------------------------------------------------------------ time
@@ -93,10 +111,19 @@ export class Bot {
   /** Wait until the Core can pay, then build. Fails loudly, because a block that half exists is a bug in the bot or the game. */
   buy(ops, what, limit = 3600) {
     const t = this.now;
-    this.until(() => !this.short(ops).length, limit, `${what}: ${this.short(ops).map(([k, n]) => `${k} ${Math.floor(this.stock(k))}/${n}`)}`);
+    const missing = () => `${what}: ${this.short(ops).map(([k, n]) => `${k} ${Math.floor(this.stock(k))}/${n}`)}`;
+    while (this.short(ops).length && this.now < t + 30) this.wait(0.5);
+    // Then queue it, as a player would. The Core keeps back what a queued building needs, so machines fed from it cannot take everything.
+    const queued = this.short(ops).length > 0;
+    if (queued) this.lastShort = missing();
+    const r = this.g.apply(ops, { ghosts: queued });
+    if (queued && !r.failed) {
+      this.until(() => !ops.some((o) => this.g.ghosts.has(o.y * this.g.W + o.x)), limit, missing());
+      const lost = ops.find((o) => o.op === 'place' && this.at(o.x, o.y)?.type !== o.type);
+      if (lost) { r.failed = 1; r.reason = `queued ${BUILDINGS[lost.type].key} at ${lost.x},${lost.y} was not built`; }
+    }
     const lost = this.now - t;
-    if (lost > 5) this.waited[what] = (this.waited[what] || 0) + lost;
-    const r = this.g.apply(ops);
+    if (lost > 5) { this.waited[what] = (this.waited[what] || 0) + lost; if (lost > 60) this.note('waited', `${Math.round(lost)} s for ${this.lastShort || what}`); }
     if (r.failed) throw new Error(`${this.clock()} ${what}: ${r.failed} of ${ops.length} placements refused (${r.reason})`);
     return r;
   }
@@ -135,7 +162,7 @@ export class Bot {
   ring(x, y) { return Math.max(Math.abs(x - this.cx), Math.abs(y - this.cy)); }    // 3 = touching the Core
 
   /** Nearest free w x h rectangle (plus a margin) to a point, that also keeps clear of ore and of the Core's doorstep. */
-  sites(w, h, near, n = 12, margin = 1) {
+  sites(w, h, near, n = 12, margin = 1, avoid = null) {
     const g = this.g, bad = (x, y) => !this.free(x, y) || g.ore[y * g.W + x] || this.ring(x, y) < 8 || this.apron[y * g.W + x] ? 1 : 0;
     if (!this.sat || this.satV !== g.version) {
       this.sat = new Int32Array((g.W + 1) * (g.H + 1)); this.satV = g.version;
@@ -148,7 +175,7 @@ export class Bot {
     }
     found.sort((a, b) => a[0] - b[0]);
     const out = [];
-    for (const f of found) { if (out.every((o) => Math.abs(o.x - f[1]) + Math.abs(o.y - f[2]) > 4)) out.push({ x: f[1], y: f[2] }); if (out.length >= n) break; }
+    for (const f of found) { if (avoid && avoid(f[1] + w / 2, f[2] + h / 2)) continue; if (out.every((o) => Math.abs(o.x - f[1]) + Math.abs(o.y - f[2]) > 4)) out.push({ x: f[1], y: f[2] }); if (out.length >= n) break; }
     return out;
   }
 
@@ -187,7 +214,7 @@ export class Bot {
         if (d === ((dir + 2) & 3) || (exit && d !== dir)) continue;
         const nx = x + DX[d], ny = y + DY[d];
         if (goal(nx, ny, d, x, y)) return this.trace(prev, k, d, pipe ? 'pipe' : belt, tunnel);
-        const price = (tx, ty) => 1 + (g.ore[ty * W + tx] ? 3 : 0) + (this.ring(tx, ty) < 6 ? 5 : 0) + (this.apron[ty * W + tx] ? 5 : 0) + (!pipe && this.keepout.has(ty * W + tx) ? 4 : 0) + (d === dir ? 0 : 0.3);
+        const price = (tx, ty) => 1 + (g.ore[ty * W + tx] ? 3 : 0) + (this.ring(tx, ty) < 6 ? 10 : 0) + (this.apron[ty * W + tx] ? 12 : 0) + (!pipe && this.keepout.has(ty * W + tx) ? 4 : 0) + (d === dir ? 0 : 0.3);
         if (open(nx, ny)) add(key(nx, ny, d, false), c + price(nx, ny), nx, ny, k);
         if (exit || !range || (pipe && d !== dir)) continue;       // a pipe tunnel only opens straight behind it
         for (let j = 1; j <= range; j++) {
@@ -237,8 +264,23 @@ export class Bot {
       for (const o of path) { if (BUILDINGS[o.type].kind === 'belt') this.joinable.set(o.y * g.W + o.x, trunk); trunk.tiles.push([o.x, o.y]); }
     } };
   }
+  /** Where one more annex, touching the ones there are, opens up the most room. */
+  annexSpot() {
+    const g = this.g, open = (x, y) => this.free(x, y);
+    let best = null;
+    for (const c of this.docks) for (let y = c.y - 3; y <= c.y + c.size; y++) for (let x = c.x - 3; x <= c.x + c.size; x++) {
+      const beside = (x === c.x - 3 || x === c.x + c.size) !== (y === c.y - 3 || y === c.y + c.size);
+      if (!beside) continue;
+      let ok = true, doors = 0;
+      for (let j = 0; j < 3 && ok; j++) for (let i = 0; i < 3; i++) if (!open(x + i, y + j)) { ok = false; break; }
+      if (!ok) continue;
+      for (let i = 0; i < 3; i++) for (const [a, b, u, v] of [[x + 3, y + i, 1, 0], [x - 1, y + i, -1, 0], [x + i, y + 3, 0, 1], [x + i, y - 1, 0, -1]]) for (let n = 0; n < 4 && open(a + u * n, b + v * n); n++) doors += n === 3 ? 4 : 0.25;
+      if (!best || doors > best.doors) best = { x, y, doors };
+    }
+    return best && best.doors > 12 ? [best.x, best.y] : null;
+  }
   annex() {
-    const [x, y] = this.corners.shift();
+    const [x, y] = this.corners.shift() || this.annexSpot();
     this.reserve(x, y, x + 2, y + 2, 0);
     this.buy([this.op('annex', x, y)], 'annex');
     this.docks.push(this.at(x, y));
@@ -274,7 +316,7 @@ export class Bot {
     }, { belt, near: prime ? lane.prime : head, block: (x, y) => strict && door.has(y * g.W + x) });
       if (path && doors.every((q) => q.x + DX[q.rot] !== path[0].x || q.y + DY[q.rot] !== path[0].y || path.some((o) => o.x === q.x && o.y === q.y))) path = null; }
     if (!path && prime) return this.feed(item, lane, belt);
-    if (!path && this.corners.length && this.has('annex')) { this.annex(); return this.feed(item, lane, belt); }
+    if (!path && this.has('annex') && (this.corners.length || this.annexSpot())) { this.annex(); return this.feed(item, lane, belt); }
     if (!path) throw new Error(`${this.clock()} no way from the Core to lane ${lane.name} for ${item} (${doors.map((q) => q.x + ',' + q.y + 'r' + q.rot).join(' ')}) head ${head.x},${head.y}`);
     const first = path[0], d = doors.find((q) => q.x + DX[q.rot] === first.x && q.y + DY[q.rot] === first.y && !path.some((o) => o.x === q.x && o.y === q.y));
     this.buy([this.op('unloader', d.x, d.y, d.rot, { filter: I[item] }), ...path], `${item} feed`);
@@ -299,7 +341,7 @@ export class Bot {
    * Drills on both sides of a belt, each pushing straight into its own smelter if `smelter` is given.
    * Picks the best spot on the nearest patches. `to`: 'core' or a lane to feed. Returns items per second.
    */
-  field(ore, { units = 8, drill = this.best('drill1', 'drill2', 'drill3'), smelter = null, to = 'core', belt = 'belt1', maxD = 200, patch = null, min = 2 } = {}) {
+  field(ore, { units = 8, drill = this.best('drill1', 'drill2', ...(this.stock('glass') >= units * 20 && this.stock('processor') >= units * 5 ? ['drill3'] : [])), smelter = null, to = 'core', belt = 'belt1', maxD = 200, patch = null, min = 2 } = {}) {
     const g = this.g, id = oreOf(ore), s = BUILDINGS[B[drill]].size, off = smelter ? 2 : 0, row = Math.max(s, 2), power = !!BUILDINGS[B[drill]].power;
     const every = power || BUILDINGS[B[smelter]]?.power ? 2 : 99;
     const spots = [];
@@ -361,7 +403,13 @@ export class Bot {
       if (clash) continue;
       this.buy([...go.path, ...ops], `${ore} field`);
       go.commit();
-      if (every < 99) this.powerAll(ops.map((o) => [o.x, o.y]));
+      if (every < 99) try { this.powerAll(ops.map((o) => [o.x, o.y])); } catch (err) {
+        if (!/cannot wire/.test(err.message)) throw err;
+        this.note('field', `${ore}: no way to bring power, trying elsewhere`);
+        this.g.apply([...go.path, ...ops].map((o) => ({ op: 'remove', x: o.x, y: o.y })));
+        for (const o of go.path) { this.joinable.delete(o.y * g.W + o.x); if (to !== 'core') to.feeders.delete(o.y * g.W + o.x); }
+        continue;
+      }
       const rec = { ore, rate, units: use.length, tiles: ops.filter((o) => o.op === 'place').map((o) => [o.x, o.y]), path: go.path };
       this.sources.push(rec);
       this.note('field', `${ore}: ${use.length} x ${drill}${smelter ? ' + ' + smelter : ''}, ${rate.toFixed(1)}/s, ${Math.round(sp.p.d)} tiles out`);
@@ -392,7 +440,8 @@ export class Bot {
     const target = this.at(...main).pnet;
     if (start.pnet === target) return;
     const D = BUILDINGS[B.pylon].link, goals = g.ents.filter((e) => e && BUILDINGS[e.type].kind === 'pylon' && e.pnet === target);
-    // Breadth-first over a coarse lattice of free tiles.
+    // Breadth-first over a coarse lattice of free tiles; if that finds no way, over every tile.
+    for (const grid of [3, 1]) {
     const seen = new Map([[sy * g.W + sx, -1]]), list = [[sx, sy]];
     for (let n = 0; n < list.length; n++) {
       const [x, y] = list[n];
@@ -405,9 +454,10 @@ export class Bot {
         return;
       }
       for (let ty = y - D; ty <= y + D; ty++) for (let tx = x - D; tx <= x + D; tx++) {
-        if ((tx % 3 || ty % 3) || Math.hypot(tx - x, ty - y) > D || seen.has(ty * g.W + tx) || !this.free(tx, ty) || this.ring(tx, ty) < 6 || g.ore[ty * g.W + tx]) continue;
+        if ((tx % grid || ty % grid) || Math.hypot(tx - x, ty - y) > D || seen.has(ty * g.W + tx) || !(grid === 1 ? this.dry(tx, ty) && !this.at(tx, ty) : this.free(tx, ty)) || (grid > 1 && (this.ring(tx, ty) < 6 || g.ore[ty * g.W + tx]))) continue;
         seen.set(ty * g.W + tx, y * g.W + x); list.push([tx, ty]);
       }
+    }
     }
     throw new Error(`${this.clock()} cannot wire up ${sx},${sy}`);
   }
@@ -441,7 +491,7 @@ export class Bot {
     const options = [];
     for (const dir of [0, 1, 2, 3]) {
       const vert = dir % 2 === 1, w = vert ? 2 * half + 1 : len + 3, h = vert ? len + 3 : 2 * half + 1;
-      for (const s of this.sites(w, h, near || { x: this.cx, y: this.cy }, 6)) options.push({ dir, s, w, h, d: Math.hypot(s.x + w / 2 - (near?.x ?? this.cx), s.y + h / 2 - (near?.y ?? this.cy)) });
+      for (const s of this.sites(w, h, near || { x: this.cx, y: this.cy }, 16, 1, (x, y) => this.banned.some((q) => q.name === name && Math.hypot(q.x - x, q.y - y) < 20))) options.push({ dir, s, w, h, d: Math.hypot(s.x + w / 2 - (near?.x ?? this.cx), s.y + h / 2 - (near?.y ?? this.cy)) });
     }
     options.sort((a, b) => a.d - b.d);
     for (const { dir, s, w, h } of options) {
@@ -453,6 +503,7 @@ export class Bot {
       this.reserved[ey * this.g.W + ex] = 0;
       const go = out === 'core' ? this.toCore(ex, ey, dir, load ?? BUILDINGS[B[belt]].speed * 4, belt) : this.toLane(ex, ey, dir, out, belt);
       if (!go) { this.reserve(...lane.box, 0); this.satV = -1; continue; }
+      lane.site = { name, x: s.x + w / 2, y: s.y + h / 2 };
       const ops = [fr.put(belt, -2, 0, 0), fr.put(belt, -1, 0, 0)];
       for (const r of plan) for (let k = 0; k < (r.gap ? 1 : r.size); k++) {
         const both = !r.gap && k === 0;
@@ -479,6 +530,7 @@ export class Bot {
       this.wait(this.pace);
       return lane;
     }
+    if (this.has('annex') && (this.corners.length || this.annexSpot())) { this.annex(); return this.lane(name, rows, { near, belt, load, out, extra, needPower, gapEvery, solo }); }
     throw new Error(`${this.clock()} no site for lane ${name} (${options.length} tried)`);
   }
   /**
@@ -512,14 +564,22 @@ export class Bot {
     return { ops, segments };
   }
   /** Lead the end of a lane (built with `solo`) into the head of another lane instead of the Core. */
-  chain(from, to, belt = 'belt1') {
+  chain(from, to, belt = 'belt1', items = []) {
     const L = this.lanes[from], dir = L.fr.dir, e = L.exit;
     this.g.apply(e.path.map((o) => ({ op: 'remove', x: o.x, y: o.y })));
     const gone = new Set(e.path.map((o) => o.x + ',' + o.y));
     L.parts = L.parts.filter(([x, y]) => !gone.has(x + ',' + y));
     this.reserved[e.y * this.g.W + e.x] = 0;
     const go = this.toLane(e.x, e.y, dir, this.lanes[to], belt);
-    if (!go) throw new Error(`cannot chain ${from} to ${to}`);
+    if (!go) {                                    // no way across: send it to the Core after all, and fetch it from there
+      this.reserved[e.y * this.g.W + e.x] = 0;
+      const back = this.toCore(e.x, e.y, dir, L.load, belt);
+      if (!back || !items.length) throw new Error(`${this.clock()} cannot chain ${from} to ${to}`);
+      this.buy(back.path, `${from} to the Core`); back.commit(true); e.path = back.path;
+      L.parts.push(...back.path.map((o) => [o.x, o.y]));
+      for (const i of items) this.feed(i, this.lanes[to], belt);
+      return this.note('chain', `${from} -> Core -> ${to}`);
+    }
     this.buy(go.path, `${from} to ${to}`); go.commit(); e.path = go.path;
     L.parts.push(...go.path.map((o) => [o.x, o.y]));
     this.note('chain', `${from} -> ${to}: ${go.path.length} belts`);
@@ -558,9 +618,10 @@ export class Bot {
     return ops.length;
   }
   /** Take out the machines of a lane that make one thing. fill() puts them back. */
-  retire(name, tag) {
+  retire(name, tag, forGood = false) {
     const L = this.lanes[name], gone = L.machines.filter((m) => m[2] === tag);
-    for (const [x, y] of gone) { const e = this.at(x, y); L.todo.push({ ...this.op(BUILDINGS[e.type].key, x, y, e.rot, { recipe: tag }), tag }); }
+    if (forGood) L.todo = L.todo.filter((o) => o.tag !== tag);
+    else for (const [x, y] of gone) { const e = this.at(x, y); L.todo.push({ ...this.op(BUILDINGS[e.type].key, x, y, e.rot, { recipe: tag }), tag }); }
     this.g.apply(gone.map(([x, y]) => ({ op: 'remove', x, y })));
     L.machines = L.machines.filter((m) => m[2] !== tag);
     this.note('remove', `${gone.length} x ${tag} from ${name}`);
@@ -577,6 +638,18 @@ export class Bot {
     this.note('remove', name);
   }
 
+  /** Build a lane with everything it needs. If a belt or pipe cannot get there, take it out and try the next place. */
+  attempt(name, build) {
+    for (let n = 0; ; n++) {
+      try { return build(); } catch (err) {
+        if (n > 4 || !this.lanes[name] || !/no way from the Core|no pipe route|cannot wire/.test(err.message)) throw err;
+        const { site } = this.lanes[name];
+        this.note('retry', `${name}: ${err.message.split('(')[0].slice(8)}`);
+        this.demolish(name); this.banned.push(site);
+      }
+    }
+  }
+
   // ------------------------------------------------------------------ fluids
 
   netTiles(net) { return this.g.ents.filter((e) => e && e.net === net); }
@@ -591,17 +664,28 @@ export class Bot {
     return out;
   }
   /** Join two pipe networks, or a machine's front (`from` = [[x, y, dir]]) to a network. */
-  link(from, to, what, fluid = what) {
+  link(from, to, what, fluid = what, options = {}) {
     this.carrying = fluid;
+    if (!from.length) throw new Error(`${this.clock()} no pipe route for ${what} (nowhere to start)`);
     const net = this.at(...to).net, list = Array.isArray(from[0]) ? from : null, src = list ? 0 : this.at(...from).net;
     if (src === net) return;
     this.ownPipe = new Set([net, src]);
     const path = this.route((list || this.shore(src)).map(([x, y, dir]) => ({ x, y, dir })), (nx, ny, d) => {
       const e = this.at(nx, ny); return !!e && e.net === net && BUILDINGS[e.type].kind === 'pipe';
-    }, { pipe: true, near: { x: to[0], y: to[1] } });
+    }, { pipe: true, near: { x: to[0], y: to[1] }, block: options.avoid && ((x, y) => options.avoid.has(y * this.g.W + x)) });
     this.ownPipe = null;
     if (!path) throw new Error(`${this.clock()} no pipe route for ${what}`);
-    this.buy(path, `${what} pipe`);
+    // Another fluid may turn out to be in the way (tunnels pair up underground). Take the piece back out and go round.
+    this.until(() => !this.short(path).length, 3600, `${what} pipe`);
+    const undo = [], avoid = options.avoid || new Set();
+    for (const o of path) {
+      const r = this.g.apply([o]);
+      undo.push(...r.inverse);
+      if (!r.failed) continue;
+      this.g.apply(undo.reverse()); avoid.add(o.y * this.g.W + o.x);
+      if (avoid.size > 12) throw new Error(`${this.clock()} no pipe route for ${what} (${r.reason})`);
+      return this.link(from, to, what, fluid, { avoid });
+    }
     if (this.at(path[0].x, path[0].y).net !== this.at(...to).net) throw new Error(`${what}: pipes did not join`);
     this.note('pipe', `${what}: ${path.length} pieces`);
     this.wait(this.pace / 3);

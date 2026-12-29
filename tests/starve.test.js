@@ -44,3 +44,22 @@ test('unloaders share a scarce item evenly', () => {
   const n = [254, 256, 258].map((y) => got(g, y));
   assert.ok(Math.max(...n) - Math.min(...n) <= 1, `shares: ${n}`);
 });
+test('machines share a scarce fluid', () => {
+  const g = new Game({ seed: 1, mode: 'sandbox', world: flat() });
+  // Three plants on one pipe that gets a third of the naphtha they could use.
+  const ops = Array.from({ length: 12 }, (_, i) => place('pipe', 20 + i, 23));
+  for (let k = 0; k < 3; k++) ops.push(place('chem1', 20 + k * 3, 20, 3, { recipe: 'plastic' }));
+  for (let k = 0; k < 3; k++) ops.push(place('container', 20 + k * 3, 18));
+  ops.push(place('substation', 30, 20), ...[0, 1, 2, 3].map((k) => place('solar', 33 + k * 3, 18)));
+  assert.equal(g.apply(ops).failed, 0);
+  const plants = [20, 23, 26].map((x) => at(g, x, 20));
+  for (const p of plants) p.inv[I.coal] = 1000;
+  const run = (h, n) => { for (let i = 0; i < n; i++) { const q = h.nets.get(at(h, 20, 23).net); q.fluid = 3; q.amount += 50 / 3 / 30; h.tick(); } };
+  run(g, 9000);
+  const made = plants.map((p) => 1000 - p.inv[I.coal]);
+  assert.ok(Math.min(...made) > 0.85 * Math.max(...made), `crafts: ${made}`);
+  assert.ok(made[0] + made[1] + made[2] > 0.95 * (50 / 3 / 20) * 300, `nothing is wasted: ${made}`);
+  const h = Game.load(JSON.parse(JSON.stringify(g.serialize())));       // the shares survive a save
+  run(g, 100); run(h, 100);
+  assert.deepEqual([20, 23, 26].map((x) => at(h, x, 20).fluidIn), plants.map((p) => p.fluidIn));
+});

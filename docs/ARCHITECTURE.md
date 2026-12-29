@@ -36,6 +36,8 @@ Scale target: 20,000 belts + 3,000 machines at 60 fps drawing and under 6 ms per
 - The **Core** accepts everything, at any rate. Above the cap the excess is thrown away (belts never block).
 - **Research** takes its cost from Core stock gradually (10 items/s of each kind, x(1+bonus.research)), queue up to 6.
 - **Ghosts**: placements the Core cannot afford yet can be queued; they build themselves, oldest first, when stock allows.
+- **Sharing what is short**: unloaders after the same item take turns, and machines on one fluid network get equal shares (generators
+  come first). Unloaders leave in the Core what the oldest ghost costs, so a queued building is never starved by machines fed from the Core.
 - **Launchers**: A links to B within range. A fills a batch, then throws it (flight time = distance/12 s). One capsule in flight per launcher.
   The receiver holds up to 2 batches and passes them out of its front.
 - **Sandbox mode**: everything unlocked, building free.

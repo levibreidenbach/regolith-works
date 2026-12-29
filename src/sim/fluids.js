@@ -4,10 +4,12 @@ import { BUILDINGS } from '../data.js';
 import { sideTiles } from '../geom.js';
 
 const DRY = 1e-9;
+/** asked: what machines wanted last tick. share: how much of that there is for each of them now. */
+export const newNet = (fluid, amount, asked = 0) => ({ fluid, amount, volume: 0, asked, share: 1, call: 0 });
 const isPipe = (def) => def.kind === 'pipe' || def.kind === 'pipebridge';
 
 export class Fluids {
-  constructor(game) { this.game = game; this.nets = new Map(); this.members = new Map(); this.next = 1; this.torn = new Set(); }
+  constructor(game) { this.game = game; this.nets = new Map(); this.members = new Map(); this.next = 1; this.torn = new Set(); this.calls = 0; }
 
   /** Entity across one side of a footprint, if it is a pipe that joins on that side. */
   around(x, y, size, only) {
@@ -43,7 +45,7 @@ export class Fluids {
     return false;
   }
 
-  create(fluid = 0, amount = 0) { const id = this.next++; this.nets.set(id, { fluid, amount, volume: 0 }); this.members.set(id, new Set()); return id; }
+  create(fluid = 0, amount = 0) { const id = this.next++; this.nets.set(id, newNet(fluid, amount)); this.members.set(id, new Set()); return id; }
   addTo(id, e) { this.members.get(id).add(e.id); this.nets.get(id).volume += BUILDINGS[e.type].volume; e.net = id; }
 
   add(e) {
@@ -56,7 +58,7 @@ export class Fluids {
     if (sb > sa || (sb === sa && b < a)) [a, b] = [b, a];
     const na = this.nets.get(a), nb = this.nets.get(b);
     if (na.amount <= DRY && nb.fluid) na.fluid = nb.amount > DRY || !na.fluid ? nb.fluid : na.fluid;
-    na.amount += nb.amount; na.volume += nb.volume;
+    na.amount += nb.amount; na.volume += nb.volume; na.asked += nb.asked;
     for (const id of this.members.get(b)) { this.members.get(a).add(id); this.game.ents[id].net = a; }
     if (this.torn.delete(b)) this.torn.add(a);
     this.nets.delete(b); this.members.delete(b);
@@ -101,6 +103,23 @@ export class Fluids {
     for (let d = 1; d < 4; d++) for (const p of this.around(e.x, e.y, e.size, (e.rot + d) & 3)) if (!rest.includes(p)) rest.push(p);
     return { front, rest };
   }
+  /** Called before machines take anything. When a fluid is short everyone gets the same share, not just the oldest machines. */
+  ration() { for (const n of this.nets.values()) { n.share = n.asked > n.amount ? n.amount / n.asked : 1; n.asked = 0; } }
+  /** Take a machine's share of a fluid. */
+  draw(rt, fluid, want) {
+    let got = 0;
+    const call = ++this.calls;
+    for (const p of rt.pin) {
+      const n = this.nets.get(p.net);
+      if (!n || n.fluid !== fluid || n.call === call) continue;
+      n.call = call; n.asked += want - got;
+      const take = Math.min(n.amount, (want - got) * n.share);
+      n.amount -= take; got += take;
+      if (got >= want) break;
+    }
+    return got;
+  }
+  /** For generators, which do not wait for a share: a shortage must not take the power down with it. */
   pull(rt, fluid, want) {
     let got = 0;
     for (const p of rt.pin) {
