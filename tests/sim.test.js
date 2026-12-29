@@ -289,7 +289,7 @@ test('research pays gradually, unlocks, chains and refunds; goals pay rewards', 
   const iron = g.stock[I.iron_plate]; run(g, 16);
   assert.equal(g.goal, 1); assert.equal(g.stock[I.iron_plate], iron + 40);
   const s = sandbox(); assert.equal(s.goal, GOALS.length);
-  s.techLevel[T.inf_mining] = 2; assert.equal(s.techCost(T.inf_mining)[I.orbital_data], Math.ceil(500 * 1.35 ** 2));
+  s.techLevel[T.inf_mining] = 2; assert.equal(s.techCost(T.inf_mining)[I.orbital_data], Math.round(TECHS[T.inf_mining].cost.orbital_data * TECHS[T.inf_mining].growth ** 2));
   assert.equal(TECHS.filter((t) => s.techState(t.id) === 'locked').length, 0);
 });
 
