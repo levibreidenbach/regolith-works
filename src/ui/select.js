@@ -169,6 +169,16 @@ export class Selection {
   cut() { const s = this.group(); if (s) { this.tools.removeIds(new Set(s.order)); this.tools.paste({ ...s.bp, name: 'Copy' }); } }
   save() { const s = this.group(); if (s) this.ui.saveBlueprint(s.bp); }
   remove() { this.prune(); if (!this.ids.size) return; this.carry = null; this.tools.removeIds(new Set(this.ids.keys())); this.prune(); this.ui.onToolChange(); }
+  /** Empties every conveyor in the group. Machines and containers keep what they hold. */
+  clearItems() {
+    this.prune();
+    const g = this.game, sum = () => g.stock.reduce((a, b) => a + b, 0), before = sum();
+    const ops = [...this.ids.keys()].filter((id) => ['belt', 'bridge', 'splitter', 'sorter', 'overflow'].includes(kindOf(g.ents[id]))).map((id) => ({ op: 'empty', x: g.ents[id].x, y: g.ents[id].y }));
+    if (!ops.length) { this.ui.sound('error'); this.say('No conveyors selected'); return; }
+    this.tools.apply(ops, 'remove');
+    const n = Math.round(sum() - before);
+    this.say(n ? `Cleared ${plural(n, 'item')}. ${n === 1 ? 'It is' : 'They are'} in the Core now.` : 'These conveyors are already empty');
+  }
   upgrade() {
     this.prune();
     const g = this.game, ups = [...this.ids.keys()].map((id) => this.tools.upgradeFor(g.ents[id])).filter(Boolean);

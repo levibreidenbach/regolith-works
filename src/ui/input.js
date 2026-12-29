@@ -189,6 +189,7 @@ export class Input {
       q: () => { if (!ui.tools.pick(this.mouse.x, this.mouse.y)) ui.tools.cancel(); },
       e: () => ui.tools.toggle({ kind: 'select' }),
       g: () => sel?.move(),
+      c: () => sel?.clearItems(),
       x: () => (sel ? sel.remove() : ui.tools.toggle({ kind: 'remove' })),
       u: () => (sel ? sel.upgrade() : ui.tools.toggle({ kind: 'upgrade' })),
       b: () => ui.windows.toggle('blueprints'),

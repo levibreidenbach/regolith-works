@@ -345,6 +345,17 @@ export class Ops {
     return this.configure(e, cfg) ? { inverse: [{ op: 'config', x, y, cfg: was }] } : { fail: 'locked' };
   }
 
+  /** Take every item off a conveyor (belt, tunnel or junction) and send it to the Core. There is nothing to undo. */
+  op_empty({ x, y }) {
+    const g = this.game, e = this.locate(x, y), b = g.belts;
+    if (!e || !b.kind[e.id]) return { fail: 'blocked' };
+    const take = (i, n) => g.refund(i, n);
+    b.empty(e.id, take);
+    if (BUILDINGS[e.type].kind === 'bridge' && e.isExit && e.link) b.emptyUnder(e.link, take);
+    b.dirty = true;                      // forget who was waiting for a gap, and wake everything up
+    return {};
+  }
+
   op_rotate({ x, y, rot }) {
     const g = this.game, e = this.locate(x, y);
     if (!e) {

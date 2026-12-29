@@ -120,6 +120,7 @@ Belt contents, typed arrays that grow (always read them through `game.` each fra
         // ops: {op:'place', type, x, y, rot, cfg?}      cfg: {recipe?: recipeKey|null, filter?: itemId, linkDx?, linkDy?}
         //      {op:'remove', x, y}                      any tile of the building; also cancels a ghost
         //      {op:'config', x, y, cfg}                 set recipe / filter / launcher link
+        //      {op:'empty', x, y}                       send a conveyor's items to the Core (not undoable)
         //      {op:'rotate', x, y, rot}
         // inverse is an ops array that undoes what was done. With ghosts:true unaffordable placements become ghosts.
         // The Core cannot be removed.

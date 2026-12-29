@@ -99,7 +99,7 @@ export class Dock {
     const text = moving ? 'Click where it should go. R turns it.' : n ? (this.ui.touch ? 'Drag it to move it.' : 'Drag it or use the arrow keys to move it. Shift adds, Ctrl takes away.') : 'Drag a box over buildings.';
     fill(this.held, h('div.held-main', h('strong', n ? `${n} selected` : 'Select'), h('p', text)),
       n ? h('div.sel-actions', b('hand', moving ? 'Moving' : 'Move', 'G', () => sel.move(), moving ? '.on' : ''), b('rotate', 'Rotate', 'R', () => sel.rotate(1)), b('flip', 'Flip', 'F', () => sel.flip()),
-        moving ? null : [b('copy', 'Copy', 'Ctrl+C', () => sel.copy()), b('cut', 'Cut', 'Ctrl+X', () => sel.cut()), b('upgrade', 'Upgrade', 'U', () => sel.upgrade()), b('library', 'Save', 'blueprint', () => sel.save()), b('trash', 'Delete', 'Del', () => sel.remove(), '.danger')]) : keys);
+        moving ? null : [b('copy', 'Copy', 'Ctrl+C', () => sel.copy()), b('cut', 'Cut', 'Ctrl+X', () => sel.cut()), b('upgrade', 'Upgrade', 'U', () => sel.upgrade()), b('sweep', 'Clear items', 'C', () => sel.clearItems()), b('library', 'Save', 'blueprint', () => sel.save()), b('trash', 'Delete', 'Del', () => sel.remove(), '.danger')]) : keys);
   }
   refreshHeld() {
     const d = this.ui.tools?.def;

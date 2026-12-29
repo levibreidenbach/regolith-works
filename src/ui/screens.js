@@ -75,7 +75,7 @@ export const blueprintsWindow = { title: 'Blueprints', build(ui, body) {
   paint();
 } };
 
-const CONTROLS = [['W A S D', 'Move'], ['Wheel', 'Zoom'], ['1 to 9', 'Choose a building'], ['R', 'Rotate, or swap the bend while dragging'], ['Q', 'Copy the building under the pointer'], ['E', 'Select an area. Shift+drag also starts it'], ['With a selection', 'Drag or arrows move, R rotates, F flips, U upgrades, Del deletes'], ['X', 'Remove'], ['Ctrl C, X, V', 'Copy, cut, paste an area'], ['Ctrl Z, Y', 'Undo, redo'], ['U', 'Upgrade an area'], ['F', 'Flip what you are pasting'], ['Alt', 'Show recipes and problems'], ['Space', 'Pause'], ['T, P, I, B, M', 'Research, production, items, blueprints, map']];
+const CONTROLS = [['W A S D', 'Move'], ['Wheel', 'Zoom'], ['1 to 9', 'Choose a building'], ['R', 'Rotate, or swap the bend while dragging'], ['Q', 'Copy the building under the pointer'], ['E', 'Select an area. Shift+drag also starts it'], ['With a selection', 'Drag or arrows move, R rotates, F flips, U upgrades, C clears items off conveyors, Del deletes'], ['X', 'Remove'], ['Ctrl C, X, V', 'Copy, cut, paste an area'], ['Ctrl Z, Y', 'Undo, redo'], ['U', 'Upgrade an area'], ['F', 'Flip what you are pasting'], ['Alt', 'Show recipes and problems'], ['Space', 'Pause'], ['T, P, I, B, M', 'Research, production, items, blueprints, map']];
 export const menuWindow = { title: 'Regolith Works', build(ui, body) {
   const a = ui.actions, note = h('p', { role: 'status' }), code = h('textarea', { rows: 3, 'aria-label': 'Save code', placeholder: 'Save code' });
   const say = (t) => setText(note, t), run = (f) => async () => { try { await f(); } catch (e) { say(e?.message || 'That did not work.'); } };

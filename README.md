@@ -32,7 +32,7 @@ The game autosaves in the browser. To move a factory to another device, export i
 | Mouse wheel | Zoom |
 | R | Rotate |
 | Q | Pick the building under the pointer |
-| E, or Shift and drag | Select an area. Then drag or arrows to move, R rotate, F flip, U upgrade, Delete to remove |
+| E, or Shift and drag | Select an area. Then drag or arrows to move, R rotate, F flip, U upgrade, C clear items, Delete to remove |
 | X | Remove |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste a blueprint |
