@@ -427,8 +427,8 @@ export class Renderer {
       const e = g.ents[id]; if (!e) continue; const s = this.info[e.type].size, h = s / 2; if (e.x > x1 || e.y > y1 || e.x + s < x0 || e.y + s < y0) continue;
       B.box(e.x + h, e.y + h, h, h, 0, C.selFill); if (many) continue;
       for (let i = 0; i < s; i++) { const i0 = (e.y + i) * W + e.x, j0 = e.y * W + e.x + i;
-        if (!set.has(grid[i0 - 1])) B.box(e.x, e.y + i + 0.5, o, 0.5 + o, 0, C.sel); if (!set.has(grid[i0 + s])) B.box(e.x + s, e.y + i + 0.5, o, 0.5 + o, 0, C.sel);
-        if (!set.has(grid[j0 - W])) B.box(e.x + i + 0.5, e.y, 0.5 + o, o, 0, C.sel); if (!set.has(grid[j0 + s * W])) B.box(e.x + i + 0.5, e.y + s, 0.5 + o, o, 0, C.sel); }
+        if (!set.has(grid[i0 - 1])) B.box(e.x, e.y + i + 0.5, o, 0.5 + o, 0, this.selColor); if (!set.has(grid[i0 + s])) B.box(e.x + s, e.y + i + 0.5, o, 0.5 + o, 0, this.selColor);
+        if (!set.has(grid[j0 - W])) B.box(e.x + i + 0.5, e.y, 0.5 + o, o, 0, this.selColor); if (!set.has(grid[j0 + s * W])) B.box(e.x + i + 0.5, e.y + s, 0.5 + o, o, 0, this.selColor); }
     }
   }
   collectView(cam, view, zoom, time, x0, x1, y0, y1) {
@@ -448,11 +448,12 @@ export class Renderer {
       for (const q of gs) { const t = this.info[q.type]; if (t.kind === 'booster') this.reach(q.x, q.y, t.b, q.ok, ln); if (t.kind === 'pylon') { const h = t.size / 2; this.reach(q.x, q.y, t.b, q.ok, ln); let n = 0; for (const e of this.pylons) { const b = this.info[e.type].b, d = Math.hypot(e.x + b.size / 2 - q.x - h, e.y + b.size / 2 - q.y - h); if (d <= Math.min(b.link, t.b.link) + 1e-6 && n++ < 8) this.wire(B, q.x + h, q.y + h, e.x + b.size / 2, e.y + b.size / 2, d, C.okLine); } }
         this.ghost(q.type, q.x, q.y, q.rot, q.ok ? 1 : 2, at, pipes); if (t.kind === 'launcher' && t.b.range) B.box(q.x + 1.5, q.y + 1.5, t.b.range, t.b.range, 999, C.okLine, 0, ln); }
     }
+    this.selColor = view.removing ? C.bad : C.sel;
     if (view.selected && view.selected.size) this.outline(view.selected, Math.max(0.05, 2 / zoom));
     const hv = view.hover ? g.ents[view.hover] : null;
     if (hv) { const t = this.info[hv.type], h = t.size / 2, k = 0.02 + ln; if (t.kind === 'booster' || t.kind === 'pylon') this.reach(hv.x, hv.y, t.b, true, ln); B.box(hv.x + h, hv.y + h, h + k + ln * 0.8, h + k + ln * 0.8, 0.3, C.under, 0, ln * 2.6); B.box(hv.x + h, hv.y + h, h + k, h + k, 0.26, C.white, 0, ln); if (t.port && zoom > 12) this.outArrow(outPort(hv.x, hv.y, t.size, hv.rot).x + 0.5, outPort(hv.x, hv.y, t.size, hv.rot).y + 0.5, hv.rot, C.chev);
-      const p = hv.link ? g.ents[hv.link] : null; if (p) { const k = this.info[p.type].size / 2, dx = p.x + k - hv.x - h, dy = p.y + k - hv.y - h, d = Math.hypot(dx, dy), n = Math.min(120, Math.floor(d / 0.8)); for (let i = 0; i < n; i++) { const u = ((i + (time * 1.5) % 1) / n); B.box(hv.x + h + dx * u, hv.y + h + dy * u, ln * 1.3, ln * 1.3, 9, C.white); } B.box(p.x + k, p.y + k, k, k, 0.26, C.sel, 0, ln); } }
-    const b = view.box; if (b) { const ax = Math.min(b.x0, b.x1), ay = Math.min(b.y0, b.y1), w = Math.abs(b.x1 - b.x0) / 2, h = Math.abs(b.y1 - b.y0) / 2; const bl = 1.6 / zoom; B.box(ax + w, ay + h, w + bl, h + bl, 0.05, C.under, 0, bl * 3); B.box(ax + w, ay + h, w, h, 0.05, C.sel, 0, bl, 0.13); B.push(ax + w, ay + h, w + bl * 0.8, h + bl * 0.8, 0.05, 0, bl * 2.6, Math.min(w, h, 14 / zoom), C.white, 0, 6); }
+      const p = hv.link ? g.ents[hv.link] : null; if (p) { const k = this.info[p.type].size / 2, dx = p.x + k - hv.x - h, dy = p.y + k - hv.y - h, d = Math.hypot(dx, dy), n = Math.min(120, Math.floor(d / 0.8)); for (let i = 0; i < n; i++) { const u = ((i + (time * 1.5) % 1) / n); B.box(hv.x + h + dx * u, hv.y + h + dy * u, ln * 1.3, ln * 1.3, 9, C.white); } B.box(p.x + k, p.y + k, k, k, 0.26, this.selColor, 0, ln); } }
+    const b = view.box; if (b) { const ax = Math.min(b.x0, b.x1), ay = Math.min(b.y0, b.y1), w = Math.abs(b.x1 - b.x0) / 2, h = Math.abs(b.y1 - b.y0) / 2; const bl = 1.6 / zoom; B.box(ax + w, ay + h, w + bl, h + bl, 0.05, C.under, 0, bl * 3); B.box(ax + w, ay + h, w, h, 0.05, this.selColor, 0, bl, 0.13); B.push(ax + w, ay + h, w + bl * 0.8, h + bl * 0.8, 0.05, 0, bl * 2.6, Math.min(w, h, 14 / zoom), C.white, 0, 6); }
   }
   tag(f, x, y) { this.B.box(x, y, 0.36, 0.36, 9, C.white); this.B.sprite(this.S.fluids[f], x, y, 0, WHITE_PX, 0.56); }
 }

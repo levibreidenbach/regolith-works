@@ -101,19 +101,37 @@ export function autosave(game) {
   return waiting ||= running.then(() => { const g = waitingGame; waiting = waitingGame = null; return g ? start(g) : { ok: false, error: 'cancelled' }; });
 }
 function start(game) {
-  const run = write('auto', game).catch(e => ({ ok: false, error: (e && e.message) || 'Saving failed' }));
+  const run = write('auto', game).then((r) => { dropExitSave(); return r; }).catch(e => ({ ok: false, error: (e && e.message) || 'Saving failed' }));
   running = run;
   run.then(() => { if (running === run) running = null; });
   return run;
 }
 
+// A page that is closing gets no time for IndexedDB, so the parting save goes straight into localStorage, which is
+// immediate. It is only a stopgap: the next start uses it if it is the newest, and the next autosave clears it.
+const EXIT_KEY = 'regolith-works:exit';
+export function saveOnExit(game) {
+  try {
+    globalThis.localStorage.setItem(EXIT_KEY, JSON.stringify({ ...describe(game), data: game.serialize() }));
+    return true;
+  } catch { return false; }                              // storage refused, or a factory too big for it
+}
+function takeExitSave() {
+  try { return JSON.parse(globalThis.localStorage.getItem(EXIT_KEY)); } catch { return null; }
+}
+function dropExitSave() { try { globalThis.localStorage.removeItem(EXIT_KEY); } catch { /* storage refused */ } }
+
 // The last autosave as a Game, or null when there is none or it cannot be read (a copy of an unreadable one is kept
 // under the key 'broken' so the next autosave does not destroy it).
 export async function loadLatest() {
   let rec;
+  const exit = takeExitSave();
   try {
     const s = await store();
     rec = await s.get('auto');
+    if (exit && !(rec && rec.savedAt >= exit.savedAt)) {
+      try { return revive(exit.data); } catch (e) { console.warn('The parting save could not be opened, using the autosave:', e); dropExitSave(); }
+    }
     if (!rec) return null;
     return revive(rec.data);
   } catch (e) {
@@ -126,6 +144,7 @@ export async function loadLatest() {
 // Forgets the autosave. Manual slots stay.
 export async function clearSave() {
   waitingGame = null;
+  dropExitSave();
   try { await running; await (await store()).del('auto'); } catch { /* nothing stored, nothing to clear */ }
 }
 

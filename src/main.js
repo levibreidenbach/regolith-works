@@ -162,9 +162,11 @@ async function boot() {
   addEventListener('pointerdown', () => audio.unlock(), { once: true });
   setInterval(keepIfDue, 2000);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) keep();
+    if (!document.hidden) return;
+    save.saveOnExit(game);
+    keep();
   });
-  addEventListener('pagehide', keep);
+  addEventListener('pagehide', () => save.saveOnExit(game));
   setInterval(setScene, SCENE_MS);
 
   // Handy in the browser console, and used by the automated browser tests.

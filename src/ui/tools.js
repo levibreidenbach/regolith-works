@@ -308,6 +308,7 @@ export class Tools {
     else if (helps) this.rot = towardsCore(game, a.x, a.y, def.size);
   }
   refresh() {
+    this.ui.view.removing = this.active?.kind === 'remove' || this.active?.kind === 'cut';
     const v = this.ui.view,
       t = this.active,
       g = this.game;
