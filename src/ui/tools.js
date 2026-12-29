@@ -196,16 +196,17 @@ export class Tools {
     let plan;
     if (def.kind === 'bridge' || def.kind === 'pipebridge') {
       if (this.entrance) {
-        const n = this.entrance, e = P.snapExit(def, n, n.rot, a);
-        plan = { items: [P.check(g, { type: t.type, x: e.x, y: e.y, rot: P.exitRot(def, n.rot) })] };
-        plan.note = plan.items[0].ok ? 'Exit' : null;
-        plan.bad = plan.items[0].ok ? 0 : 1;
+        const n = this.entrance, aim = P.aimExit(g, t.type, n, n.rot, a), items = [aim.exit];
+        // Heading off another way: turn the entrance to match, in the same step.
+        if (aim.rot !== n.rot) items.unshift(P.check(g, { type: t.type, x: n.x, y: n.y, rot: aim.rot }));
+        plan = { items, bad: aim.exit.ok ? 0 : 1, note: aim.exit.ok ? 'Exit' : aim.note };
+        if (def.kind === 'bridge') { if (items.length > 1) items[0].cfg = { exit: false }; aim.exit.cfg = { exit: true }; }
       } else { plan = P.planTunnel(g, t.type, s, a, this.rot); if (plan.items.length === 1 && !plan.bad) plan.note = 'Entrance'; }
     } else if (def.kind === 'belt') plan = P.planBelt(g, t.type, s, a, axis, this.rot);
     else if (def.kind === 'pipe' && def.size === 1) plan = P.planPipe(g, t.type, s, a, axis);
     else if (def.kind === 'pylon') plan = P.planPylons(g, t.type, s, a, axis, this.rot);
     else plan = P.planRow(g, t.type, s, a, this.rot, t.cfg);
-    if (t.cfg) for (const it of plan.items) if (it.type === t.type) it.cfg = t.cfg;
+    if (t.cfg) for (const it of plan.items) if (it.type === t.type) it.cfg = { ...t.cfg, ...it.cfg };
     this.plan = plan;
     this.showGhosts(plan.items);
     this.ui.view.box = null;
@@ -297,11 +298,11 @@ export class Tools {
     }
     if (t.kind !== 'build') return this.commitBox(t.kind);
     const def = this.def, items = this.plan.items.filter((i) => i.ok);
-    if (!items.length) { if (this.plan.items.length) this.ui.sound('error'); return; }
+    if (!items.length || (this.entrance && this.plan.bad)) { if (this.plan.items.length) this.ui.sound('error'); return; }
     const guided = def.kind === 'bridge' || def.kind === 'pipebridge';
     this.placeItems(items);
     if (guided) {
-      if (this.entrance) this.entrance = null;
+      if (this.entrance) { this.entrance = null; this.rot = items[0].rot; }
       else if (items.length === 1 && this.plan.items.length === 1) {
         const it = items[0], e = P.entityAt(g, it.x, it.y);
         if (!e?.link) this.entrance = { x: it.x, y: it.y, rot: it.rot }; // the sim may have paired it already as the exit of an older entrance

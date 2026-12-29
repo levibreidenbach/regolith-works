@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/sim/game.js';
 import { B, R } from '../src/data.js';
-import { planBelt, planRow, planPylons } from '../src/ui/plan.js';
+import { planBelt, planRow, planPylons, aimExit } from '../src/ui/plan.js';
 import * as BP from '../src/ui/blueprint.js';
 import { plan } from '../src/ui/ratios.js';
 
@@ -43,4 +43,14 @@ test('ratios: 60 basic kits a minute in Mk1 assemblers', () => {
   const p = plan(g, 'kit_basic', 60, { assemble: 'assembler1', smelt: 'smelter1' });
   const count = (k) => p.steps.find((s) => s.recipe.id === R[k]).count;
   assert.ok(Math.abs(count('kit_basic') - 3) < 1e-9 && Math.abs(count('gear') - 0.8) < 1e-9 && Math.abs(count('iron_plate') - 3.2) < 1e-9);
+});
+test('a tunnel exit follows the pointer and comes up past whatever is in the way', () => {
+  const g = game();
+  g.ore.fill(1); g.terrain.fill(0);
+  place(g, [{ type: B.drill1, x: X + 1, y: Y, rot: 0 }]);
+  const at = (p, rot = 0) => aimExit(g, B.bridge1, { x: X, y: Y }, rot, p);
+  assert.deepEqual([at({ x: X + 1, y: Y }).exit.x - X, at({ x: X + 1, y: Y }).exit.ok], [3, true]);   // pointing at the drill
+  assert.equal(at({ x: X + 4, y: Y }, 1).rot, 0);                                                      // entrance faced south
+  place(g, [{ type: B.drill1, x: X + 3, y: Y, rot: 0 }, { type: B.drill1, x: X + 5, y: Y, rot: 0 }]);
+  assert.match(at({ x: X + 2, y: Y }).note, /No free tile/);
 });

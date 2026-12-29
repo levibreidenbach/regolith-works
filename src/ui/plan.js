@@ -290,14 +290,29 @@ export function snapExit(def, a, rot, p) {
 /** Belt tunnel ends both face the way items travel. Pipe tunnel ends face each other. */
 export function exitRot(def, rot) { return def.kind === 'pipebridge' ? (rot + 2) % 4 : rot; }
 
+/**
+ * Where a tunnel from `a` comes up when the player points at `p`. It heads whichever way the pointer is (or `rot` if it is
+ * on the entrance), and if that tile is taken it carries on under the obstacle to the first free one in range.
+ */
+export function aimExit(game, type, a, rot, p) {
+  const def = BUILDINGS[type], dx = p.x - a.x, dy = p.y - a.y;
+  if (dx || dy) rot = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3;
+  const first = snapExit(def, a, rot, p), d0 = Math.abs(first.x - a.x) + Math.abs(first.y - a.y);
+  let exit = null;
+  for (let d = d0; d <= def.range; d++) {
+    const it = check(game, { type, x: a.x + DX[rot] * d, y: a.y + DY[rot] * d, rot: exitRot(def, rot) });
+    exit ||= it;
+    if (it.ok) return { rot, exit: it, note: null };
+    if (it.reason !== 'blocked' && it.reason !== 'terrain') break;
+  }
+  return { rot, exit, note: exit.reason === 'blocked' || exit.reason === 'terrain' ? `No free tile in reach. This tunnel goes under ${def.range - 1} tiles` : null };
+}
+
 export function planTunnel(game, type, a, b, rot) {
-  const def = BUILDINGS[type];
   if (a.x !== b.x || a.y !== b.y) {
-    const dx = b.x - a.x, dy = b.y - a.y;
-    rot = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3;
-    const e = snapExit(def, a, rot, b);
-    const items = [check(game, { type, x: a.x, y: a.y, rot }), check(game, { type, x: e.x, y: e.y, rot: exitRot(def, rot) })];
-    return { items, bad: items.filter((i) => !i.ok).length, note: null, rot };
+    const aim = aimExit(game, type, a, rot, b);
+    const items = [check(game, { type, x: a.x, y: a.y, rot: aim.rot }), aim.exit];
+    return { items, bad: items.filter((i) => !i.ok).length, note: aim.note, rot: aim.rot };
   }
   const items = [check(game, { type, x: a.x, y: a.y, rot })];
   return { items, bad: items[0].ok ? 0 : 1, note: null, rot };
