@@ -270,9 +270,13 @@ export class Dock {
 
   // ---------------------------------------------------------------- the tool in hand
 
-  /** Fades the card out while the mouse builds underneath it. */
-  dodge(x, y) {
+  /** Fades the card out while the mouse works underneath it. One with buttons on it stays, unless a drag passes under it. */
+  dodge(x, y, dragging) {
     if (this.held.hidden) return;
+    if (!dragging && this.held.querySelector('button')) {
+      setClass(this.held, 'dodge', false);
+      return;
+    }
     const r = (this.heldBox ||= this.held.getBoundingClientRect());
     setClass(this.held, 'dodge', x > r.left - 8 && x < r.right + 8 && y > r.top - 8 && y < r.bottom + 8);
   }

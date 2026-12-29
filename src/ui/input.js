@@ -131,7 +131,7 @@ export class Input {
       this.mouse.x = e.clientX;
       this.mouse.y = e.clientY;
       this.mouse.over = true;
-      ui.dock.dodge(e.clientX, e.clientY);
+      ui.dock.dodge(e.clientX, e.clientY, e.buttons > 0);
       if (!p) {
         ui.setTouch(false);
         ui.tools.hover(e.clientX, e.clientY);

@@ -1121,6 +1121,7 @@ input[type='range'] {
   background: var(--teal);
 }
 .held.selecting {
+  pointer-events: auto !important; /* a click between two buttons must not drop the selection */
   gap: 14px;
   padding: 10px 12px;
 }

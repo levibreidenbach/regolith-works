@@ -35,7 +35,7 @@ export class Renderer {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL2 is not available');
     this.gl = gl; this.lost = false; this.lastTime = 0; this.lastSim = 0;
-    this.A = new Writer(4096); this.B = new Writer(1024); this.wires = new Writer(256); this.items = new Float32Array(3 * 16384); this.gb = new Uint16Array(4 * 256);
+    this.A = new Writer(4096); this.B = new Writer(1024); this.F = new Writer(256); /* what flies: above the factory, inside the storm */ this.wires = new Writer(256); this.items = new Float32Array(3 * 16384); this.gb = new Uint16Array(4 * 256);
     this.G = new Writer(256); this.settings = { particles: true, shadows: true, motion: true }; this.shadowsWere = true;
     this.lean = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; this.fx = new Particles(this.lean ? 1200 : 3072); this.launch = new Launches(this.fx); this.sky = new Sky();
     this.fields = []; this.fieldsAt = -1; this.flight = {}; this.spin = {}; // airfields, and scratch space for their aircraft
@@ -82,8 +82,8 @@ export class Renderer {
     this.texture(2, 256, 256, noiseTexture(), { repeat: true, mips: true });
     const q = this.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, q); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     this.fx.initGL(gl, (a, b) => this.program(a, b), q); this.sky.initGL(gl, (a, b) => this.program(a, b), (b, k) => this.vao(b, k)); this.bL = gl.createBuffer();
-    this.vQuad = this.vao(null); this.bA = gl.createBuffer(); this.bB = gl.createBuffer(); this.bW = gl.createBuffer(); this.bI = gl.createBuffer(); this.bG = gl.createBuffer();
-    this.vA = this.vao(this.bA, 'u'); this.vB = this.vao(this.bB, 'u'); this.vL = this.vao(this.bL, 'u'); this.vW = this.vao(this.bW, 'u'); this.vI = this.vao(this.bI, 'i'); this.vG = this.vao(this.bG, 'b');
+    this.vQuad = this.vao(null); this.bA = gl.createBuffer(); this.bB = gl.createBuffer(); this.bF = gl.createBuffer(); this.bW = gl.createBuffer(); this.bI = gl.createBuffer(); this.bG = gl.createBuffer();
+    this.vA = this.vao(this.bA, 'u'); this.vB = this.vao(this.bB, 'u'); this.vF = this.vao(this.bF, 'u'); this.vL = this.vao(this.bL, 'u'); this.vW = this.vao(this.bW, 'u'); this.vI = this.vao(this.bI, 'i'); this.vG = this.vao(this.bG, 'b');
     const uv = new Float32Array(ITEMS.length * 4), co = new Float32Array(ITEMS.length * 3); ITEMS.forEach((d, i) => { if (!d) return; const p = this.S.items[i]; uv.set([p.u0, p.v0, p.u1, p.v1], i * 4); co.set(toRGB(mix(d.color, '#f3ece4', 0.2)).map((v) => v / 255), i * 3); });
     gl.useProgram(this.pItem.p); gl.uniform4fv(this.pItem.u.uUV, uv); gl.uniform3fv(this.pItem.u.uCol, co);
     gl.useProgram(this.pBelt.p); gl.uniform3fv(this.pBelt.u.uTint, BELT_TINT.flatMap((c) => toRGB(c).map((v) => v / 255)));
@@ -203,9 +203,9 @@ export class Renderer {
 
     // per-frame data
     const nItems = zoom > 4.2 ? this.collectItems(alpha, x0 - 0.5, x1 + 0.5, y0 - 0.5, y1 + 0.5) : 0;
-    A.n = B.n = G.n = 0; this.ng = 0; this.pulse = 0.5 + 0.5 * Math.sin(time * 4);
+    A.n = B.n = G.n = this.F.n = 0; this.ng = 0; this.pulse = 0.5 + 0.5 * Math.sin(time * 4);
     if (map < 1) this.collectParts(dts, dt, zoom, x0, x1, y0, y1, ov, time); else this.collectFar(dt, zoom, ov, x0, x1, y0, y1);
-    this.collectFades(dt); this.collectCapsules(alpha, zoom, dts); this.collectAircraft(alpha, zoom, dts); this.launch.draw(B, this.S, time); sky.drawDevil(B, this.S, time); sky.collectLamps(B, g, x0, x1, y0, y1, zoom, time, set.motion); this.collectView(cam, view, zoom, time, x0, x1, y0, y1);
+    this.collectFades(dt); this.collectCapsules(alpha, zoom, dts); this.collectAircraft(alpha, zoom, dts); this.launch.draw(this.F, this.S, time); sky.drawDevil(B, this.S, time); sky.collectLamps(B, g, x0, x1, y0, y1, zoom, time, set.motion); this.collectView(cam, view, zoom, time, x0, x1, y0, y1);
     let cover = ov === 'power' ? 1 : 0; if (!cover && view.ghosts) for (const q of view.ghosts) { const t = this.info[q.type]; if (t && t.kind === 'pylon') { cover = 0.7; break; } if (t && t.needsPower) cover = 0.45; }
     if (!cover && view.hover) { const e = g.ents[view.hover]; if (e && this.info[e.type].kind === 'pylon') cover = 0.7; }
     if (cover) this.updateCoverage(time);
@@ -237,6 +237,7 @@ export class Renderer {
     const np = fx.upload(); if (np) { use(fx.p); const q = fx.p.u; gl.uniform2f(q.uClock, fx.sim, fx.wall); gl.uniform2f(q.uWind, sky.wind.x, sky.wind.y); gl.uniform3f(q.uFade, 1, 1, 1); inst(fx.vao, np); }
     const calm = this.air * (1 - sky.storm);
     if (set.shadows && calm > 0.02) { use(this.pAir); gl.uniform2f(this.pAir.u.uDrift, this.drift.x, this.drift.y); gl.uniform2f(this.pAir.u.uAir, 0.17 * calm, set.particles ? 0.08 * calm * (1 - ramp(20, 60, zoom) * 0.6) : 0); full(); }
+    const F = this.F; if (F.n) { up(this.bF, F.f, F.n * WORDS); use(this.pUber); gl.uniform1f(this.pUber.u.uAlpha, 1); inst(this.vF, F.n); }
     if (sky.seen) { sky.draw(hw, hh, set.particles); full(); if (nLights) { up(sky.bL, sky.lights.f, nLights * WORDS); use(this.pUber); gl.uniform1f(this.pUber.u.uAlpha, 1); inst(sky.vL, nLights); } }
     if (cover) { use(this.pCover); gl.uniform1f(this.pCover.u.uAlpha, cover); full(); }
     if (this.ng) { up(this.bG, this.gb, this.ng * 4); use(this.pBelt); inst(this.vG, this.ng); }
@@ -361,12 +362,12 @@ export class Renderer {
   }
   /** Aircraft fly above everything else, so they are drawn with the capsules. */
   collectAircraft(alpha, zoom, dts) {
-    const g = this.game, A = this.B, S = this.S;
+    const g = this.game, A = this.F, S = this.S;
     if (this.fieldsAt !== g.version) { this.fieldsAt = g.version; this.fields = g.ents.filter((e) => e && this.info[e.type].b.flies && e.link); }
     for (const e of this.fields) {
       const to = g.ents[e.link]; if (!to) continue; // no route, no aircraft: the pad stays clear for others to land on
       const p = e.progress > 0 && e.progress < 1 ? Math.max(1e-6, e.progress - (1 - alpha) / tripTicks(e, to)) : 1;
-      const f = aircraftAt(e, to, p, this.flight), lift = f.height * 5, y = f.y - 0.1 - lift, k = (1 + f.height * 0.35) * Math.max(1, 7 / zoom);
+      const f = aircraftAt(e, to, p, this.flight), lift = f.height * 5, y = f.y - 0.1 - lift, k = 1 + f.height * 0.35;
       if (f.x < this.vx0 - 5 || f.x > this.vx1 + 5 || y > this.vy1 + 5 || f.y < this.vy0 - 5) continue;
       const flying = p < 1, turn = this.spin[e.id] = (this.spin[e.id] || 0) + dts * (flying ? 26 : 0);
       A.sprite(S.plane, f.x + 0.12 + lift * 0.5, f.y + 0.16 + lift * 0.32, f.angle, fade(C.shadow, 1 - f.height * 0.45), k);
@@ -379,10 +380,10 @@ export class Renderer {
     }
   }
   collectCapsules(alpha, zoom, dts) {
-    const g = this.game, A = this.B, S = this.S;
+    const g = this.game, A = this.F, S = this.S;
     for (const c of g.capsules) {
       const p = g.ents[c.from], q = g.ents[c.to]; if (!p || !q || this.info[p.type].b.flies) continue; const ax = p.x + this.info[p.type].size / 2, ay = p.y + this.info[p.type].size / 2, bx = q.x + this.info[q.type].size / 2, by = q.y + this.info[q.type].size / 2, d = Math.hypot(bx - ax, by - ay) || 1;
-      const t = clamp01(c.t - (1 - alpha) * 0.4 / d), x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = 4 * t * (1 - t), h = z * Math.min(9, 2 + d * 0.16), k = 1 + z * 0.5, m = Math.max(1, 9 / zoom);
+      const t = clamp01(c.t - (1 - alpha) * 0.4 / d), x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = 4 * t * (1 - t), h = z * Math.min(9, 2 + d * 0.16), k = 1 + z * 0.5, m = Math.max(1, 4 / zoom);
       if (x < this.vx0 - 3 || x > this.vx1 + 3 || y < this.vy0 - 3 || y - h > this.vy1 + 12) continue;
       if (dts > 0 && zoom > 8 && this.settings.particles) { // a thin trail, and a kick of dust at either end
         const fx = this.fx; if (Math.random() < dts * 16) fx.add(SMOKE, x, y - h, 0, 0, 0.9, 0.16 * k, 0.4 * k, C.puff, 0);
