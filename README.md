@@ -2,6 +2,8 @@
 
 A 2D factory game that runs in the browser. You start on a red planet with a Core, a few drills and some iron, and work up through belts, power, oil and titanium until you can launch a rocket. After that come payload missions, and a colony ship that takes a much larger factory. Getting there takes hours.
 
+Along the way there are trade orders from orbit, dust storms that cut solar power (batteries carry you through), wrecks to salvage out on the map, and cargo aircraft for moving goods between distant bases.
+
 I'm Levi, a chemical engineering student, and I made this because I like factory games. It was built with Claude.
 
 ![A factory in Regolith Works](docs/screenshot.png)

@@ -2431,6 +2431,12 @@ button.gift span {
 }
 
 @media (max-width: 700px) {
+  .slot:not([data-build]) .face {
+    width: 54px; /* Blueprints fits, and the next one peeks out to show the row scrolls */
+  }
+  .slot:not([data-build]) > span:not(.face, .num) {
+    font-size: 11px;
+  }
   .tech-main {
     flex-direction: column;
   }
