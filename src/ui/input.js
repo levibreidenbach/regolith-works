@@ -51,6 +51,8 @@ export class Input {
       this.pointers.set(e.pointerId, p);
     }
     this.lead = p;
+    ui.tools.mods = { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
+    if (!touch && p.button === 0 && e.shiftKey && !ui.tools.active) ui.tools.select({ kind: 'select' }); // Shift+drag selects from anywhere
     if (p.button === 0 && ui.tools.active) {
       this.mode = 'tool';
       ui.tools.down(p.x, p.y, touch);
@@ -155,13 +157,16 @@ export class Input {
     if (e.key === 'Alt') { e.preventDefault(); this.altAlone = !e.repeat; return; }
     this.altAlone = false;
     if (e.altKey) return;
+    const sel = ui.tools.selecting && ui.tools.sel.size ? ui.tools.sel : null; // a group is selected: keys act on it
     if (ctrl) {
-      const act = { z: () => (e.shiftKey ? ui.history.redo() : ui.history.undo()), y: () => ui.history.redo(), c: () => ui.tools.select({ kind: 'copy' }), x: () => ui.tools.select({ kind: 'cut' }), v: () => ui.tools.pasteLast() }[key];
+      const act = { z: () => (e.shiftKey ? ui.history.redo() : ui.history.undo()), y: () => ui.history.redo(), c: () => (sel ? sel.copy() : ui.tools.select({ kind: 'copy' })), x: () => (sel ? sel.cut() : ui.tools.select({ kind: 'cut' })), v: () => ui.tools.pasteLast() }[key];
       if (act && !(key === 'c' && String(getSelection()))) { e.preventDefault(); act(); }
       return;
     }
     if (/^(Key[WASD]|Arrow)/.test(e.code)) {
       if (ui.windows.open && e.code.startsWith('Arrow')) return;
+      const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+      if (sel && step) { e.preventDefault(); sel.nudge(...step); ui.tools.refresh(); return; }
       this.keys.add(e.code); e.preventDefault(); return;
     }
     if (e.key === 'Tab') {
@@ -182,16 +187,18 @@ export class Input {
     const act = {
       r: () => ui.rotate(e.shiftKey ? -1 : 1),
       q: () => { if (!ui.tools.pick(this.mouse.x, this.mouse.y)) ui.tools.cancel(); },
-      x: () => ui.tools.toggle({ kind: 'remove' }),
-      u: () => ui.tools.toggle({ kind: 'upgrade' }),
+      e: () => ui.tools.toggle({ kind: 'select' }),
+      g: () => sel?.move(),
+      x: () => (sel ? sel.remove() : ui.tools.toggle({ kind: 'remove' })),
+      u: () => (sel ? sel.upgrade() : ui.tools.toggle({ kind: 'upgrade' })),
       b: () => ui.windows.toggle('blueprints'),
       f: () => ui.tools.flip(),
       p: () => ui.windows.toggle('production'),
       t: () => ui.windows.toggle('research'),
       i: () => ui.windows.toggle('items'),
       m: () => ui.windows.toggle('map'),
-      delete: () => ui.tools.removeAt(this.mouse.x, this.mouse.y),
-      backspace: () => ui.tools.removeAt(this.mouse.x, this.mouse.y),
+      delete: () => (sel ? sel.remove() : ui.tools.removeAt(this.mouse.x, this.mouse.y)),
+      backspace: () => (sel ? sel.remove() : ui.tools.removeAt(this.mouse.x, this.mouse.y)),
       '+': () => ui.camera.zoomBy(1.3), '=': () => ui.camera.zoomBy(1.3), '-': () => ui.camera.zoomBy(1 / 1.3),
     }[key];
     if (act && !e.repeat) { e.preventDefault(); act(); }

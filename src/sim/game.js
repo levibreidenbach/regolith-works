@@ -95,7 +95,7 @@ export class Game {
   goalProgress() { return this.lab.goalProgress(); }
 
   // ---- changing the world
-  canPlace(type, x, y, rot) { return this.ops.canPlace(type, x, y, rot); }
+  canPlace(type, x, y, rot, ignore) { return this.ops.canPlace(type, x, y, rot, ignore); }
   apply(ops, options) { return this.ops.apply(ops, options); }
   accepts(id, item) { const e = this.ents[id]; return !!e && (this.belts.kind[id] ? this.belts.kind[id] !== 3 : this.machines.accepts(e, item)); }
 

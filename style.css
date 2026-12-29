@@ -86,7 +86,7 @@ kbd { font: 600 13px/1 inherit; font-family: inherit; background: var(--well); b
 .touch .tray, .compact .side { display: flex; }
 .round.big { width: 58px; height: 52px; border-radius: 16px; align-content: center; justify-items: center; gap: 0; font-size: 13px; font-weight: 500; line-height: 1.1; }
 .minimap { position: absolute; right: var(--r); bottom: 14px; width: 176px; height: 176px; border-radius: 18px; border: 5px solid var(--hull); box-shadow: 0 3px 0 var(--lip); cursor: pointer; touch-action: none; }
-.toasts { position: absolute; left: var(--l); bottom: 148px; display: grid; gap: 8px; width: 300px; pointer-events: none !important; }
+.toasts { position: absolute; left: var(--l); bottom: 236px; display: grid; gap: 8px; width: 300px; pointer-events: none !important; }
 .toast { background: var(--hull); border-radius: 14px; padding: 10px 14px; display: flex; gap: 10px; align-items: center; pointer-events: auto; font-size: 14px; animation: rise .2s ease-out; } .toast span { flex: 1; } .toast .gl { color: var(--teal); } .toast .link { margin: -10px -8px -10px 0; }
 @keyframes rise { from { transform: translateY(10px); opacity: 0; } }
 
@@ -145,3 +145,8 @@ header .round { background: var(--raised); }
 /* loading */
 #boot { position: fixed; inset: 0; background: var(--hull); display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; } #boot p { max-width: 420px; color: var(--soft); } .boot-fail, .failed .boot-wait { display: none; } .failed .boot-fail { display: block; } .ready #boot { display: none; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .next { box-shadow: 0 0 0 4px var(--ochre) !important; } }
+/* the bar for a selected group */
+.held.selecting { padding: 10px 12px; gap: 14px; width: max-content; } .held.selecting .held-main { max-width: 260px; }
+.sel-actions { display: flex; gap: 6px; flex-wrap: wrap; } .sel-actions .btn { flex-direction: column; gap: 1px; padding: 5px 9px; min-height: 52px; min-width: 58px; font-size: 13px; } .sel-actions .on { background: var(--teal); color: var(--on-teal); } .sel-actions .danger { color: #ff9478; }
+.compact .held.selecting { flex-direction: column; align-items: stretch; gap: 8px; } .compact .held.selecting .held-main { max-width: none; } .compact .sel-actions .btn { min-width: 0; flex: 1 0 21%; padding: 4px; } .short .held.selecting { max-width: calc(100% - 200px); }
+.compact:has(.held.selecting:not([hidden])) .side { display: none; }

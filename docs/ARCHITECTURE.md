@@ -115,6 +115,7 @@ Belt contents, typed arrays that grow (always read them through `game.` each fra
     game.canPlace(type, x, y, rot) -> { ok, reason, replaces:[ids] }
         // reason: 'blocked'|'terrain'|'ore'|'water'|'bounds'|'fluids'|'locked'|'cost'|null. Same-family placement is ok (upgrade, keeps contents+config).
         // Belts, junctions and tunnels (all size-1 logistics) may also replace each other.
+    game.canPlace(type, x, y, rot, ignore)         // ignore: Set of ids being moved; their tiles count as free
     game.apply(ops, {ghosts:true}) -> { done, failed, queued, inverse }
         // ops: {op:'place', type, x, y, rot, cfg?}      cfg: {recipe?: recipeKey|null, filter?: itemId, linkDx?, linkDy?}
         //      {op:'remove', x, y}                      any tile of the building; also cancels a ghost

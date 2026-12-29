@@ -8,6 +8,7 @@ export const MENUS = [
   { id: 'power', name: 'Power', icon: 'bolt' }, { id: 'tools', name: 'Tools', icon: 'tools' },
 ];
 const TOOLS = [
+  { kind: 'select', name: 'Select', icon: 'select', key: 'E', desc: 'Drag a box, then move, rotate, copy, upgrade or delete the lot. Drag the selection to move it.' },
   { kind: 'remove', name: 'Remove', icon: 'trash', key: 'X', desc: 'Tap a building or drag a box. The Core gets the materials back.' },
   { kind: 'copy', name: 'Copy', icon: 'copy', key: 'Ctrl C', desc: 'Drag a box, then place the copy anywhere.' },
   { kind: 'cut', name: 'Cut', icon: 'cut', key: 'Ctrl X', desc: 'Like copy, but takes the original away.' },
@@ -78,7 +79,7 @@ export class Dock {
     const tools = this.ui.tools, t = tools?.active, k = t?.kind;
     for (const el of this.slotEls) setClass(el, 'on', !!t && (k === 'build' ? el.dataset.build === BUILDINGS[t.type].key : el.dataset.tool === k));
     setHidden(this.t.done, !t || k === 'paste'); setHidden(this.t.place, k !== 'paste'); setHidden(this.t.cancel, k !== 'paste');
-    setHidden(this.t.rotate, k !== 'build' && k !== 'paste'); setHidden(this.t.copy, k === 'paste');
+    setHidden(this.t.rotate, k !== 'build' && k !== 'paste'); setHidden(this.t.copy, k === 'paste' || k === 'select'); setHidden(this.t.remove, k === 'select'); setClass(this.held, 'selecting', k === 'select');
     setClass(this.t.remove, 'on', k === 'remove'); setClass(this.t.copy, 'on', k === 'copy');
     setHidden(this.held, !t); this.heldCost = null;
     if (!t) return;
@@ -88,7 +89,17 @@ export class Dock {
       fill(this.held, h('span.face.small', gameIcon(this.ui, 'building', t.type, 30)), h('div.held-main', h('strong', tools.def.name), tools.entrance ? h('p.guide', `Now place the exit, up to ${tools.def.range - 1} tiles under`) : this.heldCost), keys);
       this.refreshHeld();
     } else if (k === 'paste') fill(this.held, h('div.held-main', h('strong', t.bp.name), h('p', `${t.bp.items.length} buildings`)), h('button.btn', { onclick: () => tools.flip() }, 'Flip'), h('button.btn', { onclick: () => this.ui.saveBlueprint(t.bp) }, 'Save'), keys);
+    else if (k === 'select') this.selectBar(tools.sel, keys);
     else { const d = TOOLS.find((x) => x.kind === k) || { name: 'Choose a target', desc: 'Tap another cargo launcher within range.' }; fill(this.held, h('div.held-main', h('strong', d.name), h('p', d.desc)), keys); }
+  }
+  /** What you can do with the selected group. */
+  selectBar(sel, keys) {
+    const n = sel.size, moving = !!sel.carry;
+    const b = (icon, name, key, run, cls = '') => h('button.btn' + cls, { title: `${name} (${key})`, 'aria-label': name, onclick: () => { run(); this.ui.tools.refresh(); } }, svg(icon, 20), h('span', name));
+    const text = moving ? 'Click where it should go. R turns it.' : n ? (this.ui.touch ? 'Drag it to move it.' : 'Drag it or use the arrow keys to move it. Shift adds, Ctrl takes away.') : 'Drag a box over buildings.';
+    fill(this.held, h('div.held-main', h('strong', n ? `${n} selected` : 'Select'), h('p', text)),
+      n ? h('div.sel-actions', b('hand', moving ? 'Moving' : 'Move', 'G', () => sel.move(), moving ? '.on' : ''), b('rotate', 'Rotate', 'R', () => sel.rotate(1)), b('flip', 'Flip', 'F', () => sel.flip()),
+        moving ? null : [b('copy', 'Copy', 'Ctrl+C', () => sel.copy()), b('cut', 'Cut', 'Ctrl+X', () => sel.cut()), b('upgrade', 'Upgrade', 'U', () => sel.upgrade()), b('library', 'Save', 'blueprint', () => sel.save()), b('trash', 'Delete', 'Del', () => sel.remove(), '.danger')]) : keys);
   }
   refreshHeld() {
     const d = this.ui.tools?.def;

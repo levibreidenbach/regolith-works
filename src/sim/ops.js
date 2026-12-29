@@ -18,7 +18,8 @@ export class Ops {
 
   locate(x, y) { const g = this.game; return x < 0 || y < 0 || x >= g.W || y >= g.H ? null : g.ents[g.grid[y * g.W + x]] || null; }
 
-  canPlace(type, x, y, rot = 0) {
+  /** ignore: ids of buildings about to be moved away. Their tiles count as free, and cost and fluids are not checked. */
+  canPlace(type, x, y, rot = 0, ignore = null) {
     const g = this.game, def = BUILDINGS[type], s = def ? def.size : 1;
     const no = (reason, replaces = []) => ({ ok: false, reason, replaces });
     if (!def || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x + s > g.W || y + s > g.H) return no('bounds');
@@ -28,17 +29,19 @@ export class Ops {
       const t = (y + j) * g.W + x + i;
       if (g.terrain[t] === TERRAIN.ROCK) return no('terrain');
       if (g.terrain[t] === TERRAIN.WATER) wet++;
-      if (g.grid[t]) old = g.grid[t];
+      if (g.grid[t] && !(ignore && ignore.has(g.grid[t]))) old = g.grid[t];
     }
     const lake = def.kind === 'pump' && def.fluid === 'water';
     if (lake ? wet * 2 < s * s : wet > 0) return no(lake ? 'water' : 'terrain');
     const replaces = old ? [old] : [];
+    if (old && ignore) return no('blocked');
     if (old) {
       const e = g.ents[old], was = BUILDINGS[e.type];
       const same = e.type === type || (def.family && def.family === was.family) || (SWAPPABLE.has(def.family) && SWAPPABLE.has(was.family));
       if (!same || e.x !== x || e.y !== y || e.size !== s) return no('blocked');
     }
     if ((def.kind === 'drill' || (def.kind === 'pump' && !lake)) && !survey(g, def, x, y).tiles) return no('ore', replaces);
+    if (ignore) return { ok: true, reason: null, replaces };
     if (isPipe(def) && !old) {
       const p = def.kind === 'pipebridge' ? this.pairPipe(type, x, y, rot) : { rot, link: 0 };
       if (g.fluids.conflict(def, x, y, p.rot, p.link)) return no('fluids');

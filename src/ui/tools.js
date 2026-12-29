@@ -5,6 +5,7 @@ import { anchorFor } from '../geom.js';
 import { h, fill, gameIcon, setHidden, plural, rate, lower } from './dom.js';
 import * as P from './plan.js';
 import * as BP from './blueprint.js';
+import { Selection } from './select.js';
 
 const BOX = { remove: 'Remove', copy: 'Copy', cut: 'Cut', upgrade: 'Upgrade' };
 const WANTS_POWER = new Set(['drill', 'machine', 'pump', 'launcher']);
@@ -24,13 +25,17 @@ export class Tools {
     this.key = '';
     this.label = h('div.cursor-label', { hidden: true, 'aria-live': 'polite' });
     this.reticle = h('div.reticle', { hidden: true }, h('i'), h('i'), h('i'), h('i'));
+    this.mods = {};         // shift / ctrl at the last press
+    this.sel = new Selection(this);
     ui.root.append(this.reticle, this.label);
   }
   get game() { return this.ui.game; }
+  get selecting() { return this.active?.kind === 'select'; }
   get def() { return this.active?.kind === 'build' ? BUILDINGS[this.active.type] : null; }
 
   // ---------------------------------------------------------------- choosing a tool
   select(tool) {
+    this.sel.reset();
     this.active = tool;
     this.start = this.entrance = null;
     this.key = '';
@@ -51,13 +56,14 @@ export class Tools {
   pasteLast() { if (this.clip) this.paste(this.clip); else this.ui.toasts.show('Nothing copied yet. Drag a box with Copy first.', { icon: 'copy' }); }
   /** Steps back once: the drag, then the waiting tunnel exit, then the tool. */
   cancel() {
+    if (this.selecting && this.sel.cancel()) { this.start = null; this.refresh(); return true; }
     if (this.start) { this.abort(); return true; }
     if (this.entrance) { this.entrance = null; this.key = ''; this.refresh(); this.ui.onToolChange(); return true; }
     if (!this.active) return false;
     this.select(null);
     return true;
   }
-  abort() { this.start = null; this.key = ''; this.refresh(); }
+  abort() { this.sel.abort(); this.start = null; this.key = ''; this.refresh(); }
 
   /** Takes up the building under the pointer, with its settings. */
   pick(sx, sy) {
@@ -74,6 +80,7 @@ export class Tools {
   rotate(d) {
     const t = this.active;
     if (!t) return false;
+    if (t.kind === 'select') { this.sel.rotate(d); this.refresh(); return true; }
     if (t.kind === 'paste') { let bp = t.bp; for (let i = 0; i < (d + 4) % 4; i++) bp = BP.rotate(bp); t.bp = this.clip = bp; } // a counter-clockwise turn is three clockwise ones
     else if (t.kind === 'build') {
       if (this.start?.moved && this.start.axis) this.start.axis = this.start.axis === 'h' ? 'v' : 'h'; // mid-drag, R swaps which way the bend goes
@@ -85,6 +92,7 @@ export class Tools {
   }
   flip() {
     const t = this.active;
+    if (t?.kind === 'select') { this.sel.flip(); this.refresh(); return; }
     if (t?.kind !== 'paste') return;
     if (!BP.flipIsExact(t.bp)) this.ui.toasts.show('Flipped. Drills and other even-sized buildings have off-centre outputs, so check what they feed.', { icon: 'flip' });
     t.bp = this.clip = BP.flip(t.bp);
@@ -99,6 +107,7 @@ export class Tools {
   down(sx, sy, touch) {
     this.point(sx, sy);
     this.start = { ...this.anchor(), touch, moved: false, axis: null };
+    if (this.selecting) this.sel.down(this.at, this.anchor(), this.mods);
     this.refresh();
   }
   drag(sx, sy) {
@@ -106,6 +115,7 @@ export class Tools {
     const s = this.start;
     if (!s) return;
     s.moved = true;
+    if (this.selecting) { this.sel.drag(this.at, this.anchor()); this.refresh(); return; }
     const a = this.anchor(), dx = Math.abs(a.x - s.x), dy = Math.abs(a.y - s.y);
     if (dx + dy === 0) s.axis = null;                    // back at the start: choose the direction again
     else if (!s.axis && dx !== dy) s.axis = dx > dy ? 'h' : 'v';
@@ -114,6 +124,7 @@ export class Tools {
   up(sx, sy, moved) {
     if (!this.start) return;
     this.point(sx, sy);
+    if (this.selecting) { this.sel.up(moved, this.anchor()); this.start = null; this.key = ''; this.refresh(); return; }
     this.refresh();
     const touch = this.start.touch;
     const s = this.start, a = this.anchor();
@@ -148,6 +159,14 @@ export class Tools {
   }
   refresh() {
     const v = this.ui.view, t = this.active, g = this.game;
+    if (t?.kind === 'select') {
+      const a = this.at && this.anchor(), c = this.sel.carry && this.at ? this.sel.spot(this.at) : a;
+      const key = `sel${a?.x},${a?.y},${c?.x},${c?.y},${g.version}`;
+      if (key !== this.key) { this.key = key; this.setLabel(this.sel.draw(this.at)); }
+      this.hoverOnly();
+      this.placeLabel();
+      return;
+    }
     if (!t || !this.at) {
       if (this.key === 'off') return void this.hoverOnly();
       this.key = 'off'; this.plan = null;
