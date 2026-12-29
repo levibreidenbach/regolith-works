@@ -65,6 +65,7 @@ export function serialize(g) {
     unlocked: [...g.unlocked], recipes: [...g.recipesUnlocked], tech: sparse(g.techLevel), bonus: { ...g.bonus },
     research: { queue: [...g.research.queue], paid: { ...g.research.paid }, acc: g.lab.acc },
     goal: g.goal, launches: g.launches, stats: g.stats.save(),
+    loan: sparse(g.loan), missions: [...g.missions], orders: g.orderBook.save(),
   };
 }
 
@@ -78,7 +79,11 @@ export function restore(o, make) {
   o.unlocked.forEach((i) => g.unlocked.add(i)); o.recipes.forEach((i) => g.recipesUnlocked.add(i));
   fill(g.techLevel, o.tech); Object.assign(g.bonus, o.bonus);
   g.lab.state = { queue: [...o.research.queue], paid: { ...o.research.paid } }; g.lab.acc = o.research.acc;
-  g.goal = o.goal; g.launches = o.launches; g.stats.load(o.stats);
+  g.goal = o.goal; g.launches = o.launches; g.stats.load(o.stats, o.stock.length);
+  if (o.loan) fill(g.loan, o.loan);                 // from here on: things version 1 did not have
+  (o.missions || []).forEach((k) => g.missions.add(k));
+  g.orderBook.load(o.orders);
+  g.lab.catchUp();
 
   const ids = undelta(unpack(o.ents.id)), types = unpack(o.ents.type), xs = undelta(unpack(o.ents.x)), ys = undelta(unpack(o.ents.y)), looks = unpack(o.ents.look);
   const top = ids.length ? ids[ids.length - 1] : 0;
@@ -121,7 +126,9 @@ export function restore(o, make) {
   g.capsules = o.capsules.map((c) => ({ ...c }));
   for (const q of o.ghosts) g.ops.addGhost(q);
   g.ops.launchersDirty = false;
+  g.ops.linkAnnexes();
   g.pow.rebuild();
+  g.boosters.restore();
   b.rebuild(true);
   g.version++;
   return g;

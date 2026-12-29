@@ -17,7 +17,7 @@ export const stepOf = (def) => Math.round(def.speed * TILE / TPS);
 export const BK = { NONE: 0, BELT: 1, ENTRANCE: 2, EXIT: 3, SPLITTER: 4, SORTER: 5, OVERFLOW: 6 };
 
 // Kinds that a belt or an output port can put items into.
-export const TAKES_ITEMS = new Set(['core', 'machine', 'generator', 'container', 'launcher']);
+export const TAKES_ITEMS = new Set(['core', 'annex', 'machine', 'generator', 'container', 'launcher']);
 
 // Families of one-tile logistics that may be placed over each other.
 export const SWAPPABLE = new Set(['belt', 'bridge', 'junction']);

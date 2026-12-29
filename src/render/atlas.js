@@ -14,8 +14,8 @@ export function buildAtlas(S, maxSize) {
     c.scale(0.96, 0.96); art.drawItem(c, it);
   }, 0.8);
   for (const f of FLUIDS) if (f) add('fluid:' + f.id, 1, 1, (c) => art.drawFluid(c, f), 0.5);
-  for (const b of BUILDINGS) if (art.hasBody(b.key)) add('body:' + b.key, b.size, b.size, (c) => art.drawBody(c, b.key), b.size >= 5 ? 0.8 : 1);
-  for (const n in art.PARTS) { const [w, h, d] = art.PARTS[n]; add(n, w, h, d, n === 'plasma' || n === 'coreRing' ? 0.6 : 1); }
+  for (const b of BUILDINGS) if (art.hasBody(b)) { add('body:' + b.key, b.size, b.size, (c) => art.drawBody(c, b), b.size >= 5 ? 0.8 : 1); if (b.size > 1) add('full:' + b.key, b.size, b.size, (c) => art.drawBuilding(c, b, false), b.size > 3 ? 0.4 : 0.6); if (b.family !== 'junction') add('map:' + b.key, b.size, b.size, (c) => art.drawMap(c, b), 0.35); }
+  for (const n in art.PARTS) { const [w, h, d] = art.PARTS[n]; add(n, w, h, d, n === 'plasma' || n === 'coreRing' || n === 'boostFin' ? 0.6 : n === 'rocketPlan' ? 0.75 : 1); }
   for (let m = 0; m < 16; m++) { add('pipe:' + m, 1, 1, (c) => art.drawPipe(c, m, 'body'), 0.75); add('flow:' + m, 1, 1, (c) => art.drawPipe(c, m, 'fluid'), 0.5); }
   for (let r = 0; r < 4; r++) { for (let t = 0; t < 3; t++) add(`hood:${t}:${r}`, 1, 1, (c) => art.drawHood(c, r, art.BELT_TINT[t])); add(`phood:${r}`, 1, 1, (c) => art.drawHood(c, r, '#b7b0c4', true)); }
   for (const [n, col] of [['power', '#e85a4a'], ['fuel', '#e85a4a'], ['recipe', '#e8973a'], ['full', '#8a7d94'], ['idle', '#8a7d94'], ['ore', '#e85a4a'], ['link', '#e8973a']]) add('badge:' + n, 1, 1, (c) => art.drawBadge(c, n, col), 0.5);

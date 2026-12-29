@@ -10,6 +10,8 @@ import { Power } from './power.js';
 import { Research } from './research.js';
 import { Stats } from './stats.js';
 import { Ops } from './ops.js';
+import { Boosters } from './boost.js';
+import { Orders } from './orders.js';
 import { serialize, restore } from './serialize.js';
 
 export { STATUS };
@@ -31,17 +33,20 @@ export class Game {
     for (let i = 0; i < (this.W / CHUNK) * (this.H / CHUNK); i++) this.dirtyChunks.add(i);
     this.stock = new Float64Array(NITEMS);
     this.delivered = new Float64Array(NITEMS);
+    this.loan = new Float64Array(NITEMS);   // taken out of the Core by unloaders and not used up yet
     this.capsules = []; this.ghosts = new Map(); this.events = [];
     this.unlocked = new Set(); this.recipesUnlocked = new Set();
     this.techLevel = new Uint16Array(TECHS.length);
     this.bonus = { mining: 0, smelting: 0, crafting: 0, chem: 0, coreCap: 0, research: 0, power: 0 };
-    this.goal = 0; this.launches = 0;
+    this.goal = 0; this.launches = 0; this.missions = new Set();
 
     this.belts = new Belts(this);
     this.machines = new Machines(this);
     this.fluids = new Fluids(this);
     this.pow = new Power(this);
+    this.boosters = new Boosters(this);
     this.lab = new Research(this);
+    this.orderBook = new Orders(this);
     this.stats = new Stats(this);
     this.ops = new Ops(this);
     if (!blank) this.begin();
@@ -65,11 +70,13 @@ export class Game {
   tick() {
     this.tickCount++;
     this.pow.update();
+    this.boosters.update();
     this.belts.update(this.tickCount);
     this.machines.update();
     this.lab.tick();
     this.ops.buildGhosts();
     if (this.tickCount % GOAL_EVERY === 0) this.lab.checkGoals();
+    this.orderBook.tick(this.tickCount);
     this.stats.tick(this.tickCount);
     if (this.events.length > MAX_EVENTS) this.events.splice(0, this.events.length - MAX_EVENTS / 2);
   }
@@ -92,6 +99,10 @@ export class Game {
   techState(id) { return this.lab.techState(this.techId(id)); }
   queueTech(id) { return this.lab.add(this.techId(id)); }
   unqueueTech(id) { return this.lab.drop(this.techId(id)); }
+  get orders() { return this.orderBook.open; }
+  get ordersDone() { return this.orderBook.done; }
+  get skipReady() { return this.orderBook.skipReady; }
+  skipOrder(i) { return this.orderBook.skip(i); }
   goalProgress() { return this.lab.goalProgress(); }
 
   // ---- changing the world
@@ -107,18 +118,33 @@ export class Game {
   insert(id, item) { return this.machines.insert(this.ents[id], item); }
   /** Items arriving at the Core. Above the cap the excess is thrown away. */
   deliver(item, n) {
-    this.delivered[item] += n;
-    this.stats.add('core', item, n);
+    // What an unloader took out and a belt brought straight back is not a new delivery.
+    const back = Math.min(n, this.loan[item]), net = n - back;
+    this.loan[item] -= back;
+    if (net) {
+      this.delivered[item] += net;
+      this.stats.add('core', item, net);
+      this.orderBook.deliver(item, net);
+    }
     if (this.stock[item] < this.coreCap) this.stock[item] = Math.min(this.coreCap, this.stock[item] + n);
   }
   /** Items given back or awarded. These may go over the cap, so removing and undoing never lose anything. */
-  refund(item, n) { this.stock[item] += n; }
+  refund(item, n) { this.stock[item] += n; this.usedUp(item, n); }
+  /** Loaned items were consumed, or handed back. */
+  usedUp(item, n) { if (this.loan[item] > 0) this.loan[item] = Math.max(0, this.loan[item] - n); }
   launched(e, c) {
-    this.stats.add('made', c.outI, c.outN);
-    this.deliver(c.outI, c.outN);
+    if (c.outI) { this.stats.add('made', c.outI, c.outN); this.deliver(c.outI, c.outN); }
     this.launches++;
+    const { key, mission } = RECIPES[c.id];
     this.emit({ t: 'launch', id: e.id, x: e.x, y: e.y });
     if (this.launches === 1) this.emit({ t: 'win' });
+    if (!mission || this.missions.has(key)) return;
+    this.missions.add(key);
+    for (const k in mission.bonus) this.bonus[k] += mission.bonus[k];
+    this.machines.retune();
+    this.emit({ t: 'mission', key, id: e.id, x: e.x, y: e.y });
+    if (mission.final) this.emit({ t: 'finale' });
+    this.ops.endMission(c.id, e);
   }
   /** Tell the renderer that an entity looks different. */
   changed(e) {

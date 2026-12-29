@@ -33,18 +33,18 @@ export class Machines {
   retune() { this.limits.clear(); for (const e of this.game.ents) if (e) this.tune(e); }
   tune(e) {
     const g = this.game, def = BUILDINGS[e.type], rt = g.rt[e.id];
-    if (def.kind === 'drill') rt.rate = def.rate * rt.tiles / TPS * (1 + g.bonus.mining);
-    if (def.kind === 'pump') rt.rate = (def.fluid === 'crude' ? def.rate * rt.tiles / (def.size * def.size) : def.rate) / TPS;
+    if (def.kind === 'drill') rt.rate = def.rate * rt.tiles / TPS * (1 + g.bonus.mining) * (1 + e.boost);
+    if (def.kind === 'pump') rt.rate = (def.fluid === 'crude' ? def.rate * rt.tiles / (def.size * def.size) : def.rate) / TPS * (1 + e.boost);
     if (def.kind !== 'machine') return;
     rt.rate = 0; rt.lim = null;
     if (e.recipe < 0) return;
-    const c = COMPILED[e.recipe], perSec = def.speed * (1 + (g.bonus[BONUS[c.cat]] || 0)) / c.time;
+    const c = COMPILED[e.recipe], perSec = def.speed * (1 + (g.bonus[BONUS[c.cat]] || 0)) * (1 + e.boost) / c.time;
     rt.rate = perSec / TPS;
-    const key = e.type * 1000 + e.recipe;
+    const key = (e.type * 1000 + e.recipe) * 4 + 2 * e.boost, once = !!RECIPES[c.id].mission;     // a mission flies once: no spare set
     let lim = this.limits.get(key);
     if (!lim) {
       lim = new Int32Array(NITEMS);
-      c.inI.forEach((it, k) => { lim[it] = Math.max(2 * c.inN[k], Math.ceil(2 * perSec * c.inN[k] - EPS)); });
+      c.inI.forEach((it, k) => { lim[it] = once ? c.inN[k] : Math.max(2 * c.inN[k], Math.ceil(2 * perSec * c.inN[k] - EPS)); });
       this.limits.set(key, lim);
     }
     rt.lim = lim;
@@ -78,6 +78,7 @@ export class Machines {
     if (!item) return false;
     switch (def.kind) {
       case 'core': return true;
+      case 'annex': return rt.linked;
       case 'machine': return rt.lim !== null && rt.lim[item] > 0 ? e.inv[item] < rt.lim[item] : this.switchFor(e, item) >= 0;
       case 'generator': return e.inv !== null && this.game.pow.burns(e.type, item) && e.inv[item] < FUEL_LIMIT;
       case 'container': return rt.count < def.capacity;
@@ -89,6 +90,7 @@ export class Machines {
     const g = this.game;
     if (e === g.core) { g.deliver(item, 1); return true; }
     if (!this.accepts(e, item)) return false;
+    if (BUILDINGS[e.type].kind === 'annex') { g.deliver(item, 1); return true; }
     if (BUILDINGS[e.type].kind === 'machine' && !(g.rt[e.id].lim?.[item] > 0)) {
       g.belts.unwait(e.id);
       e.recipe = this.switchFor(e, item); e.progress = 0;
@@ -144,7 +146,7 @@ export class Machines {
   begin(e, c) {
     if (!this.hasInputs(e, c)) return false;
     const st = this.game.stats;
-    for (let k = 0; k < c.inI.length; k++) { e.inv[c.inI[k]] -= c.inN[k]; st.add('used', c.inI[k], c.inN[k]); }
+    for (let k = 0; k < c.inI.length; k++) { e.inv[c.inI[k]] -= c.inN[k]; st.add('used', c.inI[k], c.inN[k]); this.game.usedUp(c.inI[k], c.inN[k]); }
     for (let k = 0; k < c.fluidIn.length; k++) e.fluidIn[c.fluidIn[k]] -= c.fluidInN[k];
     return true;
   }
@@ -173,7 +175,7 @@ export class Machines {
     e.progress += rt.rate * sat;
     while (rt.crafting && e.progress >= 1 - EPS) {
       e.progress = Math.max(0, e.progress - 1);
-      if (c.cat === 'launch') g.launched(e, c);
+      if (c.cat === 'launch') { g.launched(e, c); if (e.recipe !== c.id) return; }      // a finished mission resets the silo
       else {
         if (c.outI) { e.out[c.outI] += c.outN; g.stats.add('made', c.outI, c.outN); }
         if (c.fluidOut) e.fluidOut[c.fluidOut] += c.fluidOutN;
@@ -226,7 +228,7 @@ export class Machines {
     const late = Math.min(1, Math.max(0, (rt.acc - 1) / rate));
     if (!this.put(e, it, t ? Math.floor(late * g.belts.step[t] + EPS) : 0)) { e.active = 0; e.status = STATUS.FULL; return; }
     rt.acc = Math.max(0, rt.acc - 1);
-    if (from === g.core) g.stock[it]--; else { from.inv[it]--; g.rt[from.id].count--; }
+    if (from === g.core) { g.stock[it]--; g.loan[it]++; } else { from.inv[it]--; g.rt[from.id].count--; }
     e.active = 1; e.status = STATUS.WORKING;
   }
 

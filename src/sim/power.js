@@ -1,5 +1,6 @@
 // Power networks. Pylons link by distance; a building joins the network of the first pylon (lowest id) covering it.
 import { BUILDINGS, I, F, TPS } from '../data.js';
+import { drawOf } from './boost.js';
 
 const CELL = 32;               // pylons are kept in buckets of 32x32 tiles
 const FUEL = BUILDINGS.map((b) => ({
@@ -73,7 +74,7 @@ export class Power {
     const g = this.game, boost = 1 + g.bonus.power, total = this.total;
     for (const n of this.nets.values()) n.made = n.wanted = n.capacity = 0;
     total.made = total.wanted = total.capacity = 0;
-    for (const e of this.users) { const rt = g.rt[e.id]; if (rt.pw) rt.pw.wanted += BUILDINGS[e.type].power * (rt.busy ? 1 : 0.05); }
+    for (const e of this.users) { const rt = g.rt[e.id]; if (rt.pw) rt.pw.wanted += (e.boost ? drawOf(e) : BUILDINGS[e.type].power) * (rt.busy ? 1 : 0.05); }
     for (const e of this.gens) {
       const rt = g.rt[e.id], f = FUEL[e.type];
       for (const [i, kj] of f.fluids) {              // keep two seconds of fluid fuel at hand
@@ -105,7 +106,7 @@ export class Power {
       const next = f.items.find(([i]) => e.inv[i] > 0);
       if (!next) { rt.energy = 0; break; }
       e.inv[next[0]]--; rt.energy += next[1]; rt.full = next[1];
-      this.game.stats.add('used', next[0], 1);
+      this.game.stats.add('used', next[0], 1); this.game.usedUp(next[0], 1);
     }
     e.progress = rt.full ? rt.energy / rt.full : 0;
   }

@@ -96,6 +96,15 @@ export const RECIPES = [
   { key: 'fiber',          cat: 'chem',     time: 3,   in: { coal: 4 }, fin: { naphtha: 20 }, out: { fiber: 1 } },
   { key: 'rocket_fuel',    cat: 'chem',     time: 5,   in: { fuel: 2 }, fin: { naphtha: 40 }, out: { rocket_fuel: 1 } },
   { key: 'launch',         cat: 'launch',   time: 30,  in: { rocket_part: 50 },             out: { orbital_data: 500 } }, // output goes straight to the Core
+  // Missions fly once each. bonus: {stat: +amount}, permanent. final: the end of the story.
+  { key: 'mission_satellite', cat: 'launch', time: 30, in: { rocket_part: 50, control_unit: 10, battery: 50, glass: 100 }, out: { orbital_data: 1000 },
+    mission: { name: 'Survey satellite', desc: 'Maps the ore from above. Drills work 25% faster.', bonus: { mining: 0.25 } } },
+  { key: 'mission_station', cat: 'launch', time: 30, in: { rocket_part: 100, hull_panel: 100, processor: 200, kit_advanced: 200 }, out: { orbital_data: 2000 },
+    mission: { name: 'Orbital laboratory', desc: 'Research is paid in 50% faster, and chemistry and refining run 25% faster.', bonus: { research: 0.5, chem: 0.25 } } },
+  { key: 'mission_mirror', cat: 'launch', time: 30, in: { rocket_part: 150, glass: 2000, titanium_plate: 1000, motor: 300 }, out: { orbital_data: 3000 },
+    mission: { name: 'Sunlight mirror', desc: 'More light and heat from orbit. Generators give 50% more and smelting is 25% faster.', bonus: { power: 0.5, smelting: 0.25 } } },
+  { key: 'mission_colony', cat: 'launch', time: 60, in: { rocket_part: 400, hull_panel: 800, control_unit: 200, rocket_fuel: 400, concrete: 5000 }, fin: { deuterium: 3000 }, out: { orbital_data: 10000 },
+    mission: { name: 'Colony ship', desc: 'A home for the first thousand settlers. Everything is assembled 50% faster.', bonus: { crafting: 0.5 }, final: true } },
 ];
 export const R = {}; RECIPES.forEach((r, i) => { r.id = i; r.in ||= {}; r.out ||= {}; r.fin ||= {}; r.fout ||= {}; R[r.key] = i; });
 
@@ -115,7 +124,7 @@ export const BUILDINGS = [
   { key: 'overflow',    name: 'Overflow gate',    kind: 'overflow', size: 1, speed: 7.5, family: 'junction', menu: 'logistics', cost: { circuit: 1, iron_plate: 2 }, desc: 'Sends items straight on, and to the sides only when the front is full.' },
   { key: 'container',   name: 'Container',        kind: 'container',size: 2, capacity: 800, menu: 'logistics', cost: { iron_plate: 20, brick: 10 }, desc: 'Holds 800 items and passes them out of its front.' },
   { key: 'unloader',    name: 'Unloader',         kind: 'unloader', size: 1, speed: 4,   menu: 'logistics', cost: { circuit: 2, gear: 2 }, desc: 'Pulls a chosen item out of the Core or a container next to it.' },
-  { key: 'launcher',    name: 'Cargo launcher',   kind: 'launcher', size: 3, range: 80, batch: 60, power: 120, menu: 'logistics', cost: { motor: 10, concrete: 20, circuit: 20 }, desc: 'Throws capsules of 60 items to another launcher up to 80 tiles away. The receiver passes them out of its front.' },
+  { key: 'launcher',    name: 'Cargo launcher',   kind: 'launcher', size: 3, range: 120, batch: 100, power: 120, menu: 'logistics', cost: { motor: 10, concrete: 20, circuit: 20 }, desc: 'Throws capsules of 100 items to another launcher up to 120 tiles away. The receiver passes them out of its front.' },
 
   { key: 'drill1',      name: 'Drill',            kind: 'drill',    size: 2, rate: 0.15, family: 'drill2', menu: 'production', cost: { iron_plate: 10 }, desc: 'Digs ore under it. Needs no power. 0.6 a second on a full patch.' },
   { key: 'drill2',      name: 'Electric drill',   kind: 'drill',    size: 3, rate: 0.2,  power: 60,  family: 'drill3', menu: 'production', cost: { gear: 10, circuit: 5, iron_plate: 10 }, desc: '1.8 a second on a full patch.' },
@@ -139,9 +148,11 @@ export const BUILDINGS = [
   { key: 'pylon',       name: 'Pylon',            kind: 'pylon',    size: 1, cover: 4,  link: 9,  menu: 'power', cost: { iron_plate: 2, copper_plate: 2 }, desc: 'Powers buildings within 4 tiles. Links to pylons within 9.' },
   { key: 'substation',  name: 'Substation',       kind: 'pylon',    size: 2, cover: 9,  link: 20, menu: 'power', cost: { steel: 10, circuit: 5, copper_plate: 10 }, desc: 'Powers buildings within 9 tiles. Links within 20.' },
   { key: 'burner',      name: 'Coal generator',   kind: 'generator',size: 2, gen: 300,  burns: { coal: 4000, fuel: 12000 }, menu: 'power', cost: { iron_plate: 20, gear: 5, brick: 5 }, desc: 'Burns coal or solid fuel for 300 kW.' },     // burns: kJ per item
-  { key: 'solar',       name: 'Solar array',      kind: 'generator',size: 3, gen: 60,   menu: 'power', cost: { glass: 10, circuit: 5, steel: 5 }, desc: 'A free 60 kW.' },
-  { key: 'turbine',     name: 'Naphtha turbine',  kind: 'generator',size: 3, gen: 1500, burnsFluid: { naphtha: 100 }, menu: 'power', cost: { motor: 15, steel: 20, concrete: 20 }, desc: 'Burns 15 naphtha a second for 1.5 MW.' }, // kJ per unit
+  { key: 'solar',       name: 'Solar array',      kind: 'generator',size: 3, gen: 150,  menu: 'power', cost: { glass: 10, circuit: 5, steel: 5 }, desc: 'A free 150 kW.' },
+  { key: 'turbine',     name: 'Naphtha turbine',  kind: 'generator',size: 3, gen: 1500, burnsFluid: { naphtha: 400 }, menu: 'power', cost: { motor: 15, steel: 20, concrete: 20 }, desc: 'Burns 3.75 naphtha a second for 1.5 MW. One refinery feeds four.' }, // kJ per unit
   { key: 'reactor',     name: 'Fusion reactor',   kind: 'generator',size: 5, gen: 40000, burnsFluid: { deuterium: 16000 }, menu: 'power', cost: { titanium_plate: 200, control_unit: 50, concrete: 300 }, desc: 'Fuses 2.5 deuterium a second for 40 MW.' },
+  { key: 'booster',     name: 'Booster',          kind: 'booster',  size: 3, cover: 6, boost: 0.5, power: 800, menu: 'production', cost: { processor: 20, battery: 20, motor: 20 }, desc: 'Drills, pumps and machines within 6 tiles work 50% faster and draw 70% more power. Up to 3 add up.' },
+  { key: 'annex',       name: 'Core annex',       kind: 'annex',    size: 3, menu: 'logistics', cost: { iron_plate: 60, brick: 60, circuit: 20 }, desc: 'More sides for the Core: takes any item, and unloaders beside it reach the Core\'s stock. Must touch the Core or another annex.' },
 ];
 export const B = {}; BUILDINGS.forEach((b, i) => { b.id = i; B[b.key] = i; });
 
@@ -189,13 +200,18 @@ export const TECHS = [
   { key: 'assembly3',    name: 'Assembler Mk3',    tier: 4, req: ['adv_kits'], cost: { kit_basic: 1800, kit_logistic: 1800, kit_chemical: 1800, kit_advanced: 1200 }, unlocks: ['assembler3'], desc: 'Five times the base speed.' },
   { key: 'chem_vessel',  name: 'Reactor vessels',  tier: 4, req: ['adv_kits', 'glass'], cost: { kit_basic: 1800, kit_logistic: 1800, kit_chemical: 1800, kit_advanced: 1200 }, unlocks: ['chem2'], effect: { chem: 0.2 }, desc: 'Chemistry at three times the speed.' },
   { key: 'composites',   name: 'Composites',       tier: 4, req: ['adv_kits'], cost: { kit_basic: 1800, kit_logistic: 1800, kit_chemical: 1800, kit_advanced: 1200 }, recipes: ['fiber', 'hull_panel'], desc: 'Carbon fiber and hull panels.' },
-  { key: 'fusion',       name: 'Fusion',           tier: 4, req: ['control'], cost: { kit_basic: 3000, kit_logistic: 3000, kit_chemical: 3000, kit_advanced: 3000 }, unlocks: ['reactor'], recipes: ['deuterium'], desc: '40 MW from brine.' },
-  { key: 'control',      name: 'Control units',    tier: 4, req: ['adv_kits', 'glass'], cost: { kit_basic: 2400, kit_logistic: 2400, kit_chemical: 2400, kit_advanced: 1800 }, recipes: ['control_unit'], desc: 'Guidance for the rocket.' },
-  { key: 'rocketry',     name: 'Rocketry',         tier: 4, req: ['composites', 'control'], cost: { kit_basic: 4800, kit_logistic: 4800, kit_chemical: 4800, kit_advanced: 4800 }, recipes: ['rocket_fuel', 'rocket_part', 'launch'], unlocks: ['silo'], desc: 'Leave the planet.' },
+  { key: 'fusion',       name: 'Fusion',           tier: 4, req: ['control'], cost: { kit_basic: 3000, kit_logistic: 3000, kit_chemical: 3000, kit_advanced: 2400 }, unlocks: ['reactor'], recipes: ['deuterium'], desc: '40 MW from brine.' },
+  { key: 'control',      name: 'Control units',    tier: 4, req: ['adv_kits', 'glass'], cost: { kit_basic: 2100, kit_logistic: 2100, kit_chemical: 2100, kit_advanced: 1500 }, recipes: ['control_unit'], desc: 'Guidance for the rocket.' },
+  { key: 'rocketry',     name: 'Rocketry',         tier: 4, req: ['composites', 'control', 'propellant'], cost: { kit_basic: 2400, kit_logistic: 2400, kit_chemical: 2400, kit_advanced: 2100 }, recipes: ['rocket_part', 'launch'], unlocks: ['silo'], desc: 'Leave the planet.' },
   { key: 'inf_mining',   name: 'Mining yield',     tier: 5, req: ['rocketry'], cost: { kit_chemical: 2000, kit_advanced: 2000, orbital_data: 2000 }, effect: { mining: 0.1 },   repeat: true, growth: 1.35, desc: 'Drills work 10% faster. Repeatable.' },
   { key: 'inf_smelting', name: 'Smelting speed',   tier: 5, req: ['rocketry'], cost: { kit_chemical: 2000, kit_advanced: 2000, orbital_data: 2000 }, effect: { smelting: 0.1 }, repeat: true, growth: 1.35, desc: 'Smelting is 10% faster. Repeatable.' },
   { key: 'inf_crafting', name: 'Assembly speed',   tier: 5, req: ['rocketry'], cost: { kit_chemical: 2000, kit_advanced: 2000, orbital_data: 2000 }, effect: { crafting: 0.1 }, repeat: true, growth: 1.35, desc: 'Assembly is 10% faster. Repeatable.' },
   { key: 'inf_chem',     name: 'Reaction speed',   tier: 5, req: ['rocketry'], cost: { kit_chemical: 2000, kit_advanced: 2000, orbital_data: 2000 }, effect: { chem: 0.1 },     repeat: true, growth: 1.35, desc: 'Chemistry and refining are 10% faster. Repeatable.' },
+  { key: 'annex',        name: 'Core annex',       tier: 2, req: ['logistics'], cost: { kit_basic: 200, kit_logistic: 200 }, unlocks: ['annex'], desc: 'Build onto the Core when its sides are full.' },
+  { key: 'propellant',   name: 'Rocket fuel',      tier: 4, req: ['adv_kits'], cost: { kit_basic: 1500, kit_logistic: 1500, kit_chemical: 1500, kit_advanced: 1000 }, recipes: ['rocket_fuel'], desc: 'Solid fuel soaked in naphtha.' },
+  { key: 'boosters',     name: 'Boosters',         tier: 4, req: ['adv_kits'], cost: { kit_basic: 1500, kit_logistic: 1500, kit_chemical: 1500, kit_advanced: 900 }, unlocks: ['booster'], desc: 'Speed up everything around them.' },
+  { key: 'payloads',     name: 'Payloads',         tier: 5, req: ['rocketry'], cost: { kit_chemical: 1000, kit_advanced: 1000, orbital_data: 500 }, recipes: ['mission_satellite', 'mission_station'], desc: 'Rockets that carry something. Set one in a launch silo.' },
+  { key: 'colony',       name: 'Colony program',   tier: 5, req: ['payloads', 'fusion'], cost: { kit_basic: 4000, kit_logistic: 4000, kit_chemical: 4000, kit_advanced: 4000, orbital_data: 4000 }, recipes: ['mission_mirror', 'mission_colony'], desc: 'The last great project: a ship that brings people.' },
 ];
 export const T = {}; TECHS.forEach((t, i) => { t.id = i; t.unlocks ||= []; t.recipes ||= []; t.effect ||= {}; T[t.key] = i; });
 
@@ -208,7 +224,7 @@ export const GOALS = [
   { type: 'deliver',  what: 'iron_plate', n: 50, text: 'Deliver 50 iron plates to the Core', hint: 'Run a belt from the smelters into any side of the Core.', reward: { iron_plate: 60, stone: 40 } },
   { type: 'deliver',  what: 'copper_plate', n: 50, text: 'Deliver 50 copper plates', hint: 'Same again, on the orange patch.', reward: { copper_plate: 50 } },
   { type: 'deliver',  what: 'brick', n: 30, text: 'Deliver 30 bricks', hint: 'Smelt stone. Send some raw stone too: smelters cost stone.', reward: { stone: 50 } },
-  { type: 'research', what: 'power', text: 'Research electric power', hint: 'Open Research and pick it. The Core pays from its stock.', reward: { coal: 50 } },
+  { type: 'research', what: 'power', text: 'Research electric power', hint: 'Open Research and pick it. The Core pays from its stock.', reward: { coal: 50, gear: 20 } },
   { type: 'build',    what: 'burner', n: 1, text: 'Build a coal generator', hint: 'Feed it coal by belt, then run pylons to where you need power.', reward: { iron_plate: 100 } },
   { type: 'research', what: 'assembly', text: 'Research assembly', hint: 'Assemblers turn plates into parts.', reward: { gear: 30 } },
   { type: 'deliver',  what: 'kit_basic', n: 15, text: 'Deliver 15 basic kits', hint: 'One gear and one copper plate each. An assembler can pass its output straight into the next.', reward: { gear: 50 } },
@@ -223,6 +239,12 @@ export const GOALS = [
   { type: 'rate',     what: 'kit_advanced', n: 30, text: 'Reach 30 advanced kits a minute', hint: 'Processors, batteries and titanium.', reward: { processor: 50 } },
   { type: 'research', what: 'rocketry', text: 'Research rocketry', hint: 'Composites and control units come first.', reward: { concrete: 500 } },
   { type: 'launch',   n: 1, text: 'Launch a rocket', hint: 'The silo needs 50 rocket parts and 2 MW.', reward: {} },
-  { type: 'rate',     what: 'kit_advanced', n: 300, text: 'Reach 300 advanced kits a minute', hint: 'Time to rebuild everything, bigger.', reward: {} },
-  { type: 'launch',   n: 10, text: 'Launch 10 rockets', hint: 'Orbital data pays for endless upgrades.', reward: {} },
+  { type: 'rate',     what: 'kit_advanced', n: 120, text: 'Reach 120 advanced kits a minute', hint: 'Time to rebuild everything, bigger.', reward: {} },
+  { type: 'launch',   n: 3, text: 'Launch 3 rockets', hint: 'Orbital data pays for payloads and endless upgrades.', reward: { processor: 100 } },
+  { type: 'research', what: 'payloads', text: 'Research payloads', hint: 'Paid for with orbital data.', reward: { control_unit: 10 } },
+  { type: 'mission',  what: 'mission_satellite', text: 'Launch the survey satellite', hint: 'Choose it in a launch silo. The silo takes the payload by belt like any other part.', reward: { battery: 100 } },
+  { type: 'mission',  what: 'mission_station', text: 'Launch the orbital laboratory', hint: 'Hull panels, processors and advanced kits.', reward: { titanium_plate: 500 } },
+  { type: 'research', what: 'colony', text: 'Research the colony program', hint: 'Needs fusion. Every launch and mission brings orbital data.', reward: { concrete: 1000 } },
+  { type: 'mission',  what: 'mission_mirror', text: 'Launch the sunlight mirror', hint: 'A lot of glass and titanium.', reward: { control_unit: 50 } },
+  { type: 'mission',  what: 'mission_colony', text: 'Launch the colony ship', hint: 'The silo also needs deuterium, by pipe. Good luck.', reward: {} },
 ];

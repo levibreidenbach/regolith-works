@@ -1,33 +1,35 @@
 // Static geometry per 32x32 chunk, and the CPU-side writer for sprite instances.
 import { ITEMS, ORES, BUILDINGS, RECIPES } from '../data.js';
-import { DX, DY } from '../geom.js';
-import { ACCENT, NUGGETS, hasPort, mix, toRGB } from './art.js';
+import { DX, DY, outPort } from '../geom.js';
+import { NUGGETS, accentOf, hasPort, mix, toRGB } from './art.js';
 
 export const CS = 32; // tiles per chunk side
 export const rgba = (hex, a = 1) => { const c = toRGB(hex); const f = (v) => Math.round(v * a); return ((Math.round(a * 255) << 24) | (f(c[2]) << 16) | (f(c[1]) << 8) | f(c[0])) >>> 0; };
 export const WHITE_PX = 0xffffffff;
 
-// Growable instance buffer. 11 words each: pos2 half2 uv4 colour(1, RGBA8) rot mode
-export const WORDS = 11;
+// Growable instance buffer. 12 words each: pos2 half2 uv4 colour(1, RGBA8) rot mode birth
+// `birth` (renderer clock, seconds) is stamped on everything pushed while it is set; the shader makes young sprites spring up.
+export const WORDS = 12, OLD = -99;
 export class Writer {
-  constructor(n = 1024) { this.n = 0; this.alloc(n); }
+  constructor(n = 1024) { this.n = 0; this.birth = OLD; this.alloc(n); }
   alloc(cap) { const old = this.f; this.cap = cap; this.f = new Float32Array(cap * WORDS); this.u = new Uint32Array(this.f.buffer); if (old) this.f.set(old); }
   push(x, y, hw, hh, a, b, c, d, col, rot, mode) {
     if (this.n === this.cap) this.alloc(this.cap * 2);
     const f = this.f, i = this.n++ * WORDS;
-    f[i] = x; f[i + 1] = y; f[i + 2] = hw; f[i + 3] = hh; f[i + 4] = a; f[i + 5] = b; f[i + 6] = c; f[i + 7] = d; this.u[i + 8] = col; f[i + 9] = rot; f[i + 10] = mode;
+    f[i] = x; f[i + 1] = y; f[i + 2] = hw; f[i + 3] = hh; f[i + 4] = a; f[i + 5] = b; f[i + 6] = c; f[i + 7] = d; this.u[i + 8] = col; f[i + 9] = rot; f[i + 10] = mode; f[i + 11] = this.birth;
   }
   sprite(s, x, y, rot = 0, col = WHITE_PX, k = 1, mode = 0) { this.push(x, y, s.hw * k, s.hh * k, s.u0, s.v0, s.u1, s.v1, col, rot, mode); }
+  glow(x, y, hw, hh, col, falloff = 1.6) { this.push(x, y, hw, hh, falloff, 0, 0, 0, col, 0, 7); }
   box(x, y, hw, hh, r, col, soft = 0, border = 0, fill = 0, rot = 0) { this.push(x, y, hw, hh, r, soft, border, fill, col, rot, 1); }
 }
 
 // Everything the renderer needs to know about a building type, resolved once.
 export function typeInfo(sprites) {
   return BUILDINGS.map((b) => {
-    const tier = /\d$/.test(b.key) ? +b.key.slice(-1) - 1 : 0, belt = b.kind === 'belt' || b.kind === 'bridge', junction = b.family === 'junction';
+    const tier = /[1-9]$/.test(b.key) ? Math.min(2, +b.key.slice(-1) - 1) : 0, belt = b.kind === 'belt' || b.kind === 'bridge', junction = b.family === 'junction';
     return {
       b, key: b.key, kind: b.kind, size: b.size, tier, belt, junction, carries: belt || junction, port: hasPort(b), pipe: b.key === 'pipe', pipeEnd: b.kind === 'pipebridge',
-      body: sprites['body:' + b.key] || null, flat: rgba(mix(ACCENT[b.key], '#f3ece4', 0.12)), rim: rgba(b.key === 'solar' ? '#d8cfd6' : mix(ACCENT[b.key], '#2a2130', 0.45)),
+      body: sprites['body:' + b.key] || null, map: sprites['map:' + b.key] || null, still: sprites['full:' + b.key] || sprites['body:' + b.key] || null, accent: rgba(accentOf(b)),
       glyph: b.key === 'splitter' ? sprites.arrowF : b.key === 'sorter' ? sprites.arrowS : b.key === 'overflow' ? sprites.arrowO : null,
       needsPower: !!b.power, fluidGen: !!b.burnsFluid,
     };
@@ -59,21 +61,21 @@ export function pipeMask(game, info, x, y, extra) {
 }
 
 // Does the entity on (x, y) hand items over in direction `dir`?
-function feeds(game, info, x, y, dir) {
+function feeds(game, info, x, y, dir, tx, ty) { // tx, ty: the tile it would arrive on
   if (x < 0 || y < 0 || x >= game.W || y >= game.H) return false;
   const e = game.ents[game.grid[y * game.W + x]]; if (!e) return false; const t = info[e.type];
-  if (t.kind === 'belt' || t.port) return e.rot === dir; if (t.kind === 'bridge') return e.isExit && e.rot === dir; if (t.junction) return e.rot !== ((dir + 2) & 3); return false;
+  if (t.kind === 'belt') return e.rot === dir; if (t.port) { if (e.rot !== dir) return false; const o = outPort(e.x, e.y, t.size, dir); return o.x === tx && o.y === ty; } if (t.kind === 'bridge') return e.isExit && e.rot === dir; if (t.junction) return e.rot !== ((dir + 2) & 3); return false;
 }
 export function beltCode(game, info, e, t) {
   if (t.junction) return e.rot | 48;
   const r = e.rot; let c = r | (e.bend << 2) | (t.tier << 4); if (t.kind !== 'belt') return c;
   if (!e.bend) {
     const l = (r + 3) & 3, q = (r + 1) & 3;
-    const L = feeds(game, info, e.x + DX[l], e.y + DY[l], q), Q = feeds(game, info, e.x + DX[q], e.y + DY[q], l);
+    const L = feeds(game, info, e.x + DX[l], e.y + DY[l], q, e.x, e.y), Q = feeds(game, info, e.x + DX[q], e.y + DY[q], l, e.x, e.y);
     if (L) c |= 64; if (Q) c |= 128;
     const bx = e.x - DX[r], by = e.y - DY[r]; if (!(bx >= 0 && by >= 0 && bx < game.W && by < game.H && game.grid[by * game.W + bx])) c |= 256;
   }
-  const fx = e.x + DX[r], fy = e.y + DY[r]; if (!e.bend && !(fx >= 0 && fy >= 0 && fx < game.W && fy < game.H && game.grid[fy * game.W + fx])) c |= 512;
+  const fx = e.x + DX[r], fy = e.y + DY[r]; if (!(fx >= 0 && fy >= 0 && fx < game.W && fy < game.H && game.grid[fy * game.W + fx])) c |= 512;
   return c;
 }
 
@@ -93,9 +95,10 @@ const secs = [new Writer(4096), new Writer(256), new Writer(512), new Writer(256
 let beltBuf = new Uint16Array(CS * CS * 4);
 
 // Rebuilds one chunk's buffers. ch: { cx, cy, vbo, vaos, ... } (GL objects are made by the renderer)
-export function buildChunk(game, info, S, ch) {
+// opt: { births: Float32Array by id, types, loose: Uint8Array by id (written: type + 1, belt that leads nowhere), now, shadows }
+export function buildChunk(game, info, S, ch, opt) {
   const W = game.W, x0 = ch.cx * CS, y0 = ch.cy * CS; for (const s of secs) s.n = 0;
-  const [dec, pip, bod, flat] = secs, belts = [], mach = [], pipes = [], occ = ch.occ; let nb = 0;
+  const [dec, pip, bod, flat] = secs, belts = [], mach = [], pipes = [], occ = ch.occ, { births, types, loose, now, shadows } = opt; let nb = 0; ch.young = 0;
   for (let y = y0; y < y0 + CS; y++) for (let x = x0; x < x0 + CS; x++) {
     const i = y * W + x, id = game.grid[i]; let o = 0;
     if (!id) {
@@ -115,12 +118,12 @@ export function buildChunk(game, info, S, ch) {
     } else {
       const e = game.ents[id];
       if (e) {
-        const t = info[e.type];
+        const t = info[e.type], birth = births[id], young = now - birth < 0.6; types[id] = e.type + 1; bod.birth = pip.birth = young ? birth : OLD; if (young) ch.young = Math.max(ch.young, birth + 0.7);
         if (t.carries || t.pipe || t.pipeEnd) o = 255;
         if (e.x === x && e.y === y) {
           const s = t.size, cx = x + s / 2, cy = y + s / 2;
           if (t.carries) {
-            belts.push(id); beltBuf[nb++] = x; beltBuf[nb++] = y; beltBuf[nb++] = beltCode(game, info, e, t); beltBuf[nb++] = 0;
+            belts.push(id); beltBuf[nb++] = x; beltBuf[nb++] = y; const code = beltCode(game, info, e, t); loose[id] = t.kind === 'belt' && (code & 512) ? 1 : 0; beltBuf[nb++] = code; beltBuf[nb++] = young ? 16 + Math.floor((birth * 30) % 60000) : 0;
             if (t.junction) { bod.sprite(t.body, cx, cy); bod.sprite(t.glyph, cx, cy - 0.05, e.rot * Math.PI / 2); mach.push(id); }
             else if (t.kind === 'bridge') { const hr = e.isExit ? (e.rot + 2) & 3 : e.rot, a = e.rot * Math.PI / 2; bod.sprite(S.hoods[t.tier * 4 + hr], cx, cy); bod.sprite(S.arrowT, cx + DX[hr] * 0.22, cy + DY[hr] * 0.22 - 0.045, a); }
           } else if (t.pipe) { const m = pipeMask(game, info, x, y); pipes.push(id, x, y, m, e.net); pip.sprite(S.pipes[m], cx, cy); pip.sprite(S.flows[m], cx, cy, e.net & 4095, WHITE_PX, 1, 3); }
@@ -132,13 +135,16 @@ export function buildChunk(game, info, S, ch) {
     occ[(y - y0) * CS + x - x0] = o;
   }
   // shadows below all bodies of the chunk
-  for (const id of mach) { const e = game.ents[id], t = info[e.type]; if (t.junction) continue; const h = t.size / 2; const k = t.kind === 'pylon' && t.size === 1 ? 0.24 : h - 0.12; bod.box(e.x + h + 0.12, e.y + h + 0.17, k, k, t.key === 'reactor' ? 1.4 : t.key === 'tank' ? 1.3 : 0.3, SHADOW, 0.15); }
+  if (shadows) for (const id of mach) { const e = game.ents[id], t = info[e.type]; if (t.junction) continue; const h = t.size / 2; bod.birth = now - births[id] < 0.6 ? births[id] : OLD; const k = t.kind === 'pylon' && t.size === 1 ? 0.24 : h - 0.12; bod.box(e.x + h + 0.15, e.y + h + 0.2, k, k, t.key === 'reactor' ? 1.4 : t.key === 'tank' ? 1.3 : 0.3, SHADOW, 0.17); }
   for (const id of mach) {
     const e = game.ents[id], t = info[e.type]; if (t.junction) continue; const h = t.size / 2, x = e.x + h, y = e.y + h;
+    bod.birth = flat.birth = now - births[id] < 0.6 ? births[id] : OLD;
     bod.sprite(t.body, x, y);
-    flat.box(x + 0.08, y + 0.12, h - 0.06, h - 0.06, 0.3, SHADOW, 0.12); flat.box(x, y, h - 0.08, h - 0.08, 0.3, t.rim); flat.box(x, y - 0.03, h - 0.24, h - 0.24, 0.24, t.flat);
+    if (t.kind !== 'pylon' || t.size > 1) { if (shadows) flat.box(x + 0.22, y + 0.28, h - 0.1, h - 0.1, 0.35, SHADOW, 0.2); }
+    flat.sprite(t.map, x, y);
     if (t.port) { const p = h - 0.17, q = ((t.size - 1) >> 1) + 0.5 - h, c = DX[e.rot], s = DY[e.rot]; bod.sprite(S.port, x + p * c - q * s, y + p * s + q * c, e.rot * Math.PI / 2); }
   }
+  bod.birth = flat.birth = pip.birth = OLD;
   ch.belts = orderBelts(game, info, belts); ch.mach = mach; ch.pipes = pipes; ch.nBelt = nb / 4;
   let tot = 0; for (let s = 0; s < SEC; s++) { ch.off[s] = tot; ch.cnt[s] = secs[s].n; tot += secs[s].n; }
   return { secs, beltBuf, nb };

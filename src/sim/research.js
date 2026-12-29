@@ -6,6 +6,14 @@ const PER_SEC = 10, QUEUE = 6;
 export class Research {
   constructor(game) { this.game = game; this.state = { queue: [], paid: {} }; this.acc = 0; }
 
+  /** After loading: what done techs unlock now, if a newer version of the game gave them more. */
+  catchUp() {
+    const g = this.game;
+    if (g.mode === 'sandbox') for (const t of TECHS) if (!t.repeat && !g.techLevel[t.id]) this.finish(t.id, true);
+    for (const t of TECHS) if (g.techLevel[t.id]) { for (const k of t.unlocks) g.unlocked.add(B[k]); for (const k of t.recipes) g.recipesUnlocked.add(R[k]); }
+    if (g.mode === 'sandbox') { BUILDINGS.forEach((b, i) => { if (!b.hidden) g.unlocked.add(i); }); g.goal = GOALS.length; }
+  }
+
   cost(id) {
     const t = TECHS[id], k = t.repeat ? t.growth ** this.game.techLevel[id] : 1, out = {};
     for (const key in t.cost) out[I[key]] = Math.ceil(t.cost[key] * k - 1e-9);
@@ -45,9 +53,10 @@ export class Research {
     for (const i in cost) {
       const paid = s.paid[i] || 0, pay = Math.min(n, cost[i] - paid, Math.floor(g.stock[i]));
       if (pay > 0) { g.stock[i] -= pay; s.paid[i] = paid + pay; g.stats.add('used', +i, pay); }
-      left += cost[i] - (s.paid[i] || 0);
+      left += Math.max(0, cost[i] - (s.paid[i] || 0));
     }
     if (left > 0) return;
+    for (const i in s.paid) if (s.paid[i] > (cost[i] || 0)) g.refund(+i, s.paid[i] - (cost[i] || 0));       // prices went down since
     s.queue.shift(); s.paid = {};
     this.finish(id);
   }
@@ -68,6 +77,8 @@ export class Research {
     if (o.type === 'build') return { have: Math.min(o.n, this.owned(o.what)), need: o.n };
     if (o.type === 'deliver') return { have: Math.min(o.n, g.delivered[I[o.what]]), need: o.n };
     if (o.type === 'research') return { have: Math.min(1, g.techLevel[T[o.what]]), need: 1 };
+    if (o.type === 'mission') return { have: g.missions.has(o.what) ? 1 : 0, need: 1 };
+    if (o.type === 'orders') return { have: Math.min(o.n, g.ordersDone), need: o.n };
     if (o.type === 'rate') return { have: g.stats.rate(I[o.what], 'core', 60), need: o.n };
     return { have: Math.min(o.n, g.launches), need: o.n };
   }

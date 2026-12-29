@@ -1,5 +1,6 @@
 // Small DOM helpers. Everything on screen is built with h() and updated through the set* functions,
 // which skip the write when nothing changed, so refreshing a panel several times a second stays cheap.
+import { I, F } from '../data.js';
 import { ICONS } from './icons.js';
 
 const PROPS = new Set(['value', 'checked', 'disabled', 'hidden', 'tabIndex', 'type', 'readOnly']);
@@ -10,10 +11,13 @@ export function h(sel, props, ...kids) {
   const el = document.createElement(tag || 'div');
   if (tag === 'button') el.type = 'button';
   if (cls.length) el.className = cls.join(' ');
-  if (props && (props.nodeType || typeof props !== 'object' || Array.isArray(props))) { kids.unshift(props); props = null; }
+  if (props && (props.nodeType || typeof props !== 'object' || Array.isArray(props))) {
+    kids.unshift(props);
+    props = null;
+  }
   for (const k in props) {
     const v = props[k];
-    if (v === undefined || v === null || v === false && !PROPS.has(k)) continue;
+    if (v === undefined || v === null || (v === false && !PROPS.has(k))) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (PROPS.has(k)) el[k] = v;
     else if (k === 'style' && typeof v === 'object') for (const s in v) el.style.setProperty(s, v[s]);
@@ -25,15 +29,47 @@ export function h(sel, props, ...kids) {
 function add(el, kids) {
   for (const k of kids) {
     if (k === null || k === undefined || k === false) continue;
-    if (Array.isArray(k)) add(el, k); else el.append(k);
+    if (Array.isArray(k)) add(el, k);
+    else el.append(k);
   }
 }
-export function setText(el, s) { s = String(s); if (el._text !== s) { el._text = s; el.textContent = s; } }
-export function setClass(el, name, on) { on = !!on; const key = '_c_' + name; if (el[key] !== on) { el[key] = on; el.classList.toggle(name, on); } }
-export function setVar(el, name, v) { const key = '_v_' + name; if (el[key] !== v) { el[key] = v; el.style.setProperty(name, v); } }
-export function setHidden(el, on) { if (el.hidden !== !!on) el.hidden = !!on; }
-export function setAttr(el, name, v) { const key = '_a_' + name; if (el[key] !== v) { el[key] = v; el.setAttribute(name, v); } }
-export function fill(el, ...kids) { el.replaceChildren(); add(el, kids); return el; }
+export function setText(el, s) {
+  s = String(s);
+  if (el._text !== s) {
+    el._text = s;
+    el.textContent = s;
+  }
+}
+export function setClass(el, name, on) {
+  on = !!on;
+  const key = '_c_' + name;
+  if (el[key] !== on) {
+    el[key] = on;
+    el.classList.toggle(name, on);
+  }
+}
+export function setVar(el, name, v) {
+  const key = '_v_' + name;
+  if (el[key] !== v) {
+    el[key] = v;
+    el.style.setProperty(name, v);
+  }
+}
+export function setHidden(el, on) {
+  if (el.hidden !== !!on) el.hidden = !!on;
+}
+export function setAttr(el, name, v) {
+  const key = '_a_' + name;
+  if (el[key] !== v) {
+    el[key] = v;
+    el.setAttribute(name, v);
+  }
+}
+export function fill(el, ...kids) {
+  el.replaceChildren();
+  add(el, kids);
+  return el;
+}
 
 /** Inline SVG icon from icons.js. */
 export function svg(name, size = 22) {
@@ -49,7 +85,11 @@ export function gameIcon(ui, kind, id, px = 28) {
   c.width = c.height = px * scale;
   c.className = 'ico';
   c.style.width = c.style.height = px + 'px';
-  try { c.getContext('2d').drawImage(ui.renderer.icon(kind, id, px * scale), 0, 0, px * scale, px * scale); } catch { /* a missing icon must not break a panel */ }
+  try {
+    c.getContext('2d').drawImage(ui.renderer.icon(kind, id, px * scale), 0, 0, px * scale, px * scale);
+  } catch {
+    /* a missing icon must not break a panel */
+  }
   return c;
 }
 
@@ -63,8 +103,18 @@ export function fmt(n) {
 }
 const trim = (n) => (Math.abs(n) >= 100 ? Math.floor(n) : Math.floor(n * 10) / 10).toString();
 /** Rates: one decimal below 100. */
-export function rate(n) { return n >= 9999.5 ? fmt(n) : n >= 99.95 || Number.isInteger(+n.toFixed(1)) ? Math.round(n).toLocaleString('en-US') : n.toFixed(1); }
-export function kw(n) { return n >= 1000 ? (n >= 1e5 ? Math.round(n / 1000) : +(n / 1000).toFixed(1)) + ' MW' : Math.round(n) + ' kW'; }
+export function rate(n) {
+  return n >= 9999.5
+    ? fmt(n)
+    : n >= 99.95 || Number.isInteger(+n.toFixed(1))
+      ? Math.round(n).toLocaleString('en-US')
+      : n.toFixed(1);
+}
+export function kw(n) {
+  return n >= 1000
+    ? (n >= 1e5 ? Math.round(n / 1000) : +(n / 1000).toFixed(1)) + ' MW'
+    : Math.round(n) + ' kW';
+}
 export function duration(sec) {
   if (!isFinite(sec)) return null;
   if (sec < 60) return Math.max(1, Math.round(sec)) + ' s';
@@ -75,13 +125,67 @@ export const plural = (n, one, many = one + 's') => `${n.toLocaleString('en-US')
 export const lower = (s) => s.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** "12 s ago", for the save note. */
+export function ago(ms) {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  return s < 3 ? 'just now' : `${duration(s)} ago`;
+}
+
+const STATS = {
+  mining: 'drill speed',
+  smelting: 'smelting speed',
+  crafting: 'assembly speed',
+  chem: 'chemistry speed',
+  coreCap: 'Core storage',
+  research: 'research speed',
+  power: 'generator output',
+};
+/** "+2% drill speed". Core storage is counted in items, everything else in shares. */
+export function bonusText(stat, amount) {
+  const n = amount >= 1 && stat === 'coreCap' ? fmt(amount) : `${+(amount * 100).toFixed(1)}%`;
+  return `+${n} ${STATS[stat] || stat}`;
+}
+
+/** Icon of an item or fluid, by key. */
+export function keyIcon(ui, key, px) {
+  return I[key] ? gameIcon(ui, 'item', I[key], px) : gameIcon(ui, 'fluid', F[key], px);
+}
+
+/** A labelled on/off switch. */
+export function toggle(label, on, change) {
+  const b = h(
+    'button.toggle',
+    { role: 'switch', 'aria-checked': String(!!on) },
+    h('span', label),
+    h('i.knob'),
+  );
+  b.addEventListener('click', () => {
+    on = !on;
+    b.setAttribute('aria-checked', String(on));
+    change(on);
+  });
+  return b;
+}
+
 /** Copies text, with a fallback for frames where the clipboard API is refused. Resolves to true if it worked. */
 export async function copyText(text, field) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { /* try the old way */ }
-  const t = field || document.body.appendChild(h('textarea', { value: text, style: { position: 'fixed', opacity: '0' } }));
-  t.focus(); t.select();
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    /* try the old way */
+  }
+  const t =
+    field ||
+    document.body.appendChild(h('textarea', { value: text, style: { position: 'fixed', opacity: '0' } }));
+  t.focus();
+  t.select();
   let ok = false;
-  try { ok = document.execCommand('copy'); } catch { /* leave it selected so the player can copy by hand */ }
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    /* leave it selected so the player can copy by hand */
+  }
   if (!field) t.remove();
   return ok;
 }

@@ -12,7 +12,7 @@ const HAS_OUT = new Set(['drill', 'machine', 'launcher']);
 const GHOST_EVERY = 5, GHOSTS_PER_PASS = 200;
 
 export class Ops {
-  constructor(game) { this.game = game; this.free = []; this.ghostTiles = new Map(); this.launchersDirty = false; }
+  constructor(game) { this.game = game; this.free = []; this.ghostTiles = new Map(); this.launchersDirty = false; this.annexDirty = false; }
 
   // ------------------------------------------------------------------ rules
 
@@ -134,9 +134,9 @@ export class Ops {
       recipe: -1, auto: def.cat === 'smelt', filter: 0, progress: 0, active: 0,
       inv: items(HAS_INV.has(def.kind) || def.burns), out: items(HAS_OUT.has(def.kind)),
       fluidIn: fuel ? { [g.fluidId(Object.keys(fuel)[0])]: 0 } : null, fluidOut: null,
-      net: 0, pnet: 0, link: 0, bend: 0, isExit: false,
+      net: 0, pnet: 0, link: 0, bend: 0, isExit: false, boost: 0,
     };
-    g.ents[id] = e; g.rt[id] = newRt();
+    g.ents[id] = e; g.rt[id] = newRt(); if (def.kind === 'booster') g.rt[id].busy = true;
     g.belts.grow(id + 1); g.belts.reset(id);
     for (let j = 0; j < e.size; j++) g.grid.fill(id, (y + j) * g.W + x, (y + j) * g.W + x + e.size);
     g.typeCount[type]++;
@@ -146,6 +146,8 @@ export class Ops {
   announce(e) {
     const k = BUILDINGS[e.type].kind;
     if (k === 'launcher') this.launchersDirty = true;
+    if (k === 'annex') this.annexDirty = true;
+    if (k === 'booster') this.game.boosters.dirty = true;
     this.game.machines.dirty = true;
     if (k === 'pylon' || k === 'generator' || BUILDINGS[e.type].power) this.game.pow.dirty = true;
   }
@@ -162,6 +164,7 @@ export class Ops {
   destroy(e) {
     const g = this.game, refund = (i, n) => g.refund(i, n);
     g.belts.unwait(e.id);
+    if (BUILDINGS[e.type].kind === 'booster') g.boosters.drop(e);
     this.detach(e);
     g.belts.empty(e.id, refund);
     this.emptyMachine(e);
@@ -214,7 +217,7 @@ export class Ops {
     const g = this.game, kind = BUILDINGS[e.type].kind, rt = g.rt[e.id];
     if (g.belts.kind[e.id] || HAS_OUTPUT.has(kind)) g.belts.relink(e);
     if (kind === 'machine' || kind === 'pump' || kind === 'generator') { const p = g.fluids.ports(e); rt.pout = p.front; rt.pin = p.rest; }
-    if (kind === 'unloader') rt.src = [0, 1, 2, 3].map((d) => this.locate(e.x + DX[d], e.y + DY[d])).filter((o) => o && (o === g.core || BUILDINGS[o.type].kind === 'container'));
+    if (kind === 'unloader') rt.src = [0, 1, 2, 3].map((d) => this.locate(e.x + DX[d], e.y + DY[d])).map((o) => (o && BUILDINGS[o.type].kind === 'annex' && g.rt[o.id].linked ? g.core : o)).filter((o) => o && (o === g.core || BUILDINGS[o.type].kind === 'container'));
   }
   neighbours(e) {
     const out = new Set();
@@ -230,7 +233,28 @@ export class Ops {
     const g = this.game;
     g.fluids.flush();
     if (this.launchersDirty) { this.launchersDirty = false; g.machines.relinkLaunchers(); }
+    if (this.annexDirty) this.linkAnnexes();
     if (g.pow.dirty) g.pow.rebuild();
+  }
+  /** Annexes work as part of the Core while a chain of them touches it. */
+  linkAnnexes() {
+    const g = this.game, reached = new Set([g.core]);
+    this.annexDirty = false;
+    for (const e of reached) for (const o of this.neighbours(e)) if (BUILDINGS[o.type].kind === 'annex') reached.add(o);
+    for (const e of g.ents) {
+      if (!e || BUILDINGS[e.type].kind !== 'annex') continue;
+      const on = reached.has(e), rt = g.rt[e.id];
+      e.status = on ? STATUS.WORKING : STATUS.NO_LINK;
+      if (rt.linked === on) continue;
+      rt.linked = on; g.changed(e);
+      for (const o of this.neighbours(e)) this.relink(o);
+    }
+  }
+  /** A mission is complete: silos set to it wait for a new choice, and what was loaded for it returns to the Core. */
+  endMission(recipe, flown) {
+    const g = this.game;
+    g.rt[flown.id].crafting = false;
+    for (const e of g.ents) if (e && e.recipe === recipe && BUILDINGS[e.type].cat === 'launch') this.configure(e, { recipe: null });
   }
 
   // ------------------------------------------------------------------ settings
@@ -249,7 +273,7 @@ export class Ops {
     let ok = true;
     if (cfg.recipe !== undefined && def.kind === 'machine') {
       const r = cfg.recipe === null ? -1 : R[cfg.recipe] ?? -2;
-      if (r === -2 || (r >= 0 && (RECIPES[r].cat !== def.cat || !g.recipesUnlocked.has(r)))) ok = false;
+      if (r === -2 || (r >= 0 && (RECIPES[r].cat !== def.cat || !g.recipesUnlocked.has(r) || g.missions.has(cfg.recipe)))) ok = false;
       else {
         const auto = r < 0 && def.cat === 'smelt';
         if (r !== e.recipe && !(auto && e.auto)) {
@@ -320,6 +344,7 @@ export class Ops {
     }
     const kind = BUILDINGS[type].kind;
     if (kind === 'drill' || kind === 'pump') g.machines.survey(e);
+    if (g.boosters.list.length) g.boosters.refresh(e);
     g.machines.tune(e);
     if (cfg) this.configure(e, cfg);
     g.changed(e);
@@ -342,7 +367,7 @@ export class Ops {
       return { inverse: [{ op: 'config', x, y, cfg: was }] };
     }
     const was = this.cfgOf(e);
-    return this.configure(e, cfg) ? { inverse: [{ op: 'config', x, y, cfg: was }] } : { fail: 'locked' };
+    return this.configure(e, cfg) ? { inverse: [{ op: 'config', x, y, cfg: was }] } : { fail: this.game.missions.has(cfg.recipe) ? 'done' : 'locked' };
   }
 
   /** Take every item off a conveyor (belt, tunnel or junction) and send it to the Core. There is nothing to undo. */

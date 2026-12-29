@@ -14,8 +14,12 @@ export const ACCENT = {
   drill1: '#eda93b', drill2: '#eda93b', drill3: '#eda93b', smelter1: '#d95f43', smelter2: '#d95f43',
   assembler1: '#4d8fe0', assembler2: '#4d8fe0', assembler3: '#4d8fe0', chem1: '#55b86c', chem2: '#55b86c', refinery: '#9166cf', silo: '#b9b2ae',
   pipe: '#b7b0c4', pipe_bridge: '#b7b0c4', tank: '#b7b0c4', pump: '#2f9fb0', well: '#55465f',
-  pylon: '#c98b57', substation: '#f2c53d', burner: '#f2c53d', solar: '#2f5fa8', turbine: '#f2c53d', reactor: '#e667b0',
+  pylon: '#c98b57', substation: '#f2c53d', burner: '#f2c53d', solar: '#2f5fa8', turbine: '#f2c53d', reactor: '#e667b0', booster: '#b9d84a',
 };
+const KIND_ACCENT = { belt: '#a596b0', bridge: '#a596b0', drill: '#eda93b', machine: '#4d8fe0', container: '#7f7aa3', unloader: '#7f7aa3', launcher: '#5b62c4', pipe: '#b7b0c4', pipebridge: '#b7b0c4', pump: '#2f9fb0', pylon: '#c98b57', generator: '#f2c53d', booster: '#b9d84a' };
+const CAT_ACCENT = { smelt: '#d95f43', chem: '#55b86c', refine: '#9166cf', launch: '#b9b2ae' };
+/** Accent colour of any building, including ones this file has never heard of. */
+export const accentOf = (b) => ACCENT[b.key] || CAT_ACCENT[b.cat] || KIND_ACCENT[b.kind] || '#cfc4d6';
 
 const cache = new Map();
 function rgb(h) {
@@ -84,7 +88,7 @@ function base(c, s, col = WHITE, r = 0.26, inset = 0.07) { slab(c, -s / 2 + inse
 // ---------------------------------------------------------------- flat parts (may be rotated by the renderer)
 export const PARTS = {
   // name: [w, h (tiles), draw]
-  port: [0.6, 0.4, (c) => {
+  port: [0.6, 0.6, (c) => {
     fillR(c, -0.17, -0.25, 0.32, 0.5, 0.1, INK);
     c.beginPath(); c.moveTo(-0.055, -0.115); c.lineTo(0.06, 0); c.lineTo(-0.055, 0.115); c.lineWidth = 0.075; c.lineCap = c.lineJoin = 'round'; c.strokeStyle = '#ffe3b8'; c.stroke();
   }],
@@ -128,6 +132,17 @@ export const PARTS = {
   }],
   arrowF: [0.8, 0.8, (c) => glyph(c, 'f')], arrowS: [0.8, 0.8, (c) => glyph(c, 's')], arrowO: [0.8, 0.8, (c) => glyph(c, 'o')], arrowT: [0.8, 0.8, (c) => glyph(c, 't')],
   rocket: [1.8, 3.2, (c) => rocket(c)],
+  jet: [0.9, 2.4, (c) => { // exhaust plume, pointing down from its top edge
+    for (const [w, h, col] of [[0.36, 2.3, '255,112,40'], [0.25, 1.75, '255,176,70'], [0.14, 1.15, '255,240,200']]) {
+      const g = c.createLinearGradient(0, -1.2, 0, -1.2 + h); g.addColorStop(0, `rgba(${col},1)`); g.addColorStop(0.45, `rgba(${col},.85)`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g;
+      c.beginPath(); c.moveTo(-w * 0.72, -1.2); c.bezierCurveTo(-w * 1.25, -1.2 + h * 0.3, -w * 0.8, -1.2 + h * 0.75, 0, -1.2 + h); c.bezierCurveTo(w * 0.8, -1.2 + h * 0.75, w * 1.25, -1.2 + h * 0.3, w * 0.72, -1.2); c.closePath(); c.fill();
+    }
+  }],
+  ship: [3.4, 5.2, (c) => ship(c)],
+  shipBooster: [0.9, 2.6, (c) => sideBooster(c, 0, 0)],
+  boostFin: [1.9, 1.9, (c) => { for (let i = 0; i < 6; i++) { c.save(); c.rotate(i * TAU / 6); c.beginPath(); c.moveTo(0.34, -0.1); c.quadraticCurveTo(0.66, -0.3, 0.86, -0.06); c.quadraticCurveTo(0.7, 0.02, 0.62, 0.2); c.quadraticCurveTo(0.5, 0.02, 0.34, 0.08); c.closePath(); c.fillStyle = i % 2 ? '#e4f2a8' : '#b9d84a'; c.fill(); c.restore(); } }],
+  boostMark: [0.5, 0.5, (c) => { for (const y of [0.1, -0.09]) { chevron(c, 0, y, -TAU / 4, 0.13, INK2, 0.17); } for (const y of [0.1, -0.09]) chevron(c, 0, y, -TAU / 4, 0.13, '#d8f06a', 0.085); }],
+  chev: [0.6, 0.6, (c) => chevron(c, 0, 0, 0, 0.17, '#ffffff', 0.11)],
   rocketPlan: [1.8, 3.2, (c) => { rocketPath(c); c.lineWidth = 0.05; c.setLineDash([0.12, 0.1]); c.strokeStyle = 'rgba(220,210,235,0.75)'; c.stroke(); c.setLineDash([]); }],
 };
 function bit(c, r, n, col) {
@@ -159,6 +174,24 @@ function rocket(c) {
   body(); const g = c.createLinearGradient(-0.46, 0, 0.46, 0); g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#efe8ee'); g.addColorStop(1, '#bfb2c4'); c.fillStyle = g; c.fill();
   c.save(); body(); c.clip(); c.fillStyle = '#d95f43'; c.fillRect(-1, -1.6, 2, 0.62); c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(-0.36, -1.6, 0.16, 0.62); c.fillStyle = '#d95f43'; c.fillRect(-1, 0.55, 2, 0.16); c.restore();
   fillC(c, 0, -0.38, 0.2, '#6d5b78'); fillC(c, 0, -0.38, 0.14, '#7fdcea'); fillC(c, -0.04, -0.42, 0.05, '#e6fbff');
+}
+
+function sideBooster(c, x, y) {
+  c.save(); c.translate(x, y); fillR(c, -0.18, 0.96, 0.36, 0.24, 0.06, '#544761');
+  const p = () => { c.beginPath(); c.moveTo(0, -1.2); c.bezierCurveTo(0.26, -0.95, 0.3, -0.75, 0.3, -0.5); c.lineTo(0.3, 1.0); c.lineTo(-0.3, 1.0); c.lineTo(-0.3, -0.5); c.bezierCurveTo(-0.3, -0.75, -0.26, -0.95, 0, -1.2); c.closePath(); };
+  p(); const g = c.createLinearGradient(-0.3, 0, 0.3, 0); g.addColorStop(0, '#fff6ee'); g.addColorStop(0.5, '#e7dde4'); g.addColorStop(1, '#aa9db3'); c.fillStyle = g; c.fill();
+  c.save(); p(); c.clip(); c.fillStyle = '#37a9a0'; c.fillRect(-1, -1.3, 2, 0.6); c.fillRect(-1, 0.6, 2, 0.12); c.restore(); c.restore();
+}
+function ship(c) { // the colony ship: wider, with a glazed bow. Its two side boosters are separate parts, so that they can fall away
+  poly(c, [[-0.7, 1.2], [-1.12, 1.9], [-1.12, 2.3], [-0.55, 2.0]]); softPoly(c, 0.06, '#d95f43'); poly(c, [[0.7, 1.2], [1.12, 1.9], [1.12, 2.3], [0.55, 2.0]]); softPoly(c, 0.06, '#b84a35');
+  for (const x of [-0.42, 0, 0.42]) fillR(c, x - 0.17, 1.95, 0.34, 0.34, 0.07, '#544761');
+  const p = () => { c.beginPath(); c.moveTo(0, -2.45); c.bezierCurveTo(0.62, -1.95, 0.82, -1.3, 0.82, -0.5); c.lineTo(0.7, 2.05); c.lineTo(-0.7, 2.05); c.lineTo(-0.82, -0.5); c.bezierCurveTo(-0.82, -1.3, -0.62, -1.95, 0, -2.45); c.closePath(); };
+  p(); const g = c.createLinearGradient(-0.82, 0, 0.82, 0); g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#efe8ee'); g.addColorStop(1, '#b7aabd'); c.fillStyle = g; c.fill();
+  c.save(); p(); c.clip(); c.fillStyle = '#d95f43'; c.fillRect(-2, -2.6, 4, 0.75); c.fillRect(-2, 1.15, 4, 0.2); c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(-0.55, -2.6, 0.22, 0.75); c.fillStyle = '#37c9bd'; c.fillRect(-2, 0.86, 4, 0.12);
+  c.fillStyle = 'rgba(90,60,110,.10)'; for (const y of [-0.2, 0.45]) c.fillRect(-2, y, 4, 0.045); c.restore();
+  c.beginPath(); c.moveTo(0, -1.62); c.bezierCurveTo(0.42, -1.4, 0.46, -1.1, 0.44, -0.8); c.lineTo(-0.44, -0.8); c.bezierCurveTo(-0.46, -1.1, -0.42, -1.4, 0, -1.62); c.closePath(); softPoly(c, 0.1, '#5a4a68'); c.fillStyle = '#7fdcea'; c.fill();
+  poly(c, [[-0.24, -0.84], [-0.3, -1.2], [-0.05, -1.48], [-0.02, -0.84]]); c.fillStyle = 'rgba(255,255,255,.45)'; c.fill();
+  for (const y of [-0.45, 0.12, 0.62]) for (const x of [-0.36, 0, 0.36]) { fillC(c, x, y, 0.1, '#6d5b78'); fillC(c, x, y, 0.066, '#ffd98a'); }
 }
 
 // ---------------------------------------------------------------- bodies
@@ -306,6 +339,13 @@ const BODY = {
     for (let i = 0; i < 8; i++) { c.save(); c.translate(0, -0.04); c.rotate(i * TAU / 8); slab(c, 1.1, -0.2, 1.14, 0.4, 0.12, i % 2 ? '#d9cfd8' : WHITE, 0.06); c.restore(); }
     drum(c, 0, -0.06, 1.1, WHITE, 0.16); drum(c, 0, -0.08, 0.76, '#e667b0', 0.07); fillC(c, 0, -0.08, 0.46, '#fbd3ea'); drum(c, 0, -0.08, 0.26, WHITE, 0.05);
   },
+  booster(c) {
+    base(c, 3, '#5a4d68', 0.42);
+    for (let i = 0; i < 4; i++) { c.save(); c.rotate(i * TAU / 4 + TAU / 8); slab(c, 0.98, -0.3, 0.72, 0.6, 0.18, '#b9d84a', 0.06); c.restore(); }
+    drum(c, 0, -0.06, 1.12, WHITE, 0.12); pit(c, 0, -0.06, 0.95, INK2, 0.07);
+    c.lineWidth = 0.045; c.strokeStyle = 'rgba(185,216,74,.35)'; circ(c, 0, -0.06, 0.88); c.stroke();
+    fillC(c, 0, -0.06, 0.34, '#6f8430');
+  },
   splitter(c) { junction(c); }, sorter(c) { junction(c); well(c, -0.24, -0.27, 0.48, 0.48, 0.1, INK, 0.02); }, overflow(c) { junction(c); },
 };
 function junction(c) { slab(c, -0.42, -0.43, 0.84, 0.84, 0.18, '#d5cadb', 0.09); }
@@ -352,8 +392,46 @@ export function drawPipe(c, mask, part) {
   c.restore();
 }
 
-export function drawBody(c, key) { BODY[key](c); }
-export const hasBody = (key) => !!BODY[key];
+// Bodies exist for every building that is not drawn some other way (belts, tunnels and pipes are). An unknown key gets a plain
+// machine in its family's colour, so new content is playable before it has art.
+const NO_BODY = new Set(['belt', 'bridge', 'pipebridge']);
+export const hasBody = (b) => !!BODY[b.key] || !(NO_BODY.has(b.kind) || b.key === 'pipe');
+export function drawBody(c, b) {
+  if (BODY[b.key]) return BODY[b.key](c);
+  const s = b.size, a = accentOf(b);
+  if (s === 1) { slab(c, -0.42, -0.42, 0.84, 0.84, 0.2, a, 0.09); well(c, -0.22, -0.26, 0.44, 0.44, 0.12, INK, 0.03); return; }
+  base(c, s, WHITE, 0.3); slab(c, -s / 2 + 0.24, -s / 2 + 0.22, s - 0.48, s - 0.54, 0.26, a, 0.09); drum(c, 0, -0.08, s * 0.27, WHITE, 0.09); pit(c, 0, -0.08, s * 0.2, dark(a, 0.55), 0.05); fillC(c, 0, -0.08, s * 0.09, lite(a, 0.45));
+}
+
+// The same buildings seen from high up: one strong colour and one plain sign each, readable at a dozen pixels.
+const MAP = {
+  drill(c, s, a) { pit(c, 0, 0, s * 0.3, dark(a, 0.62), 0.05); fillC(c, 0, 0, s * 0.13, '#fff2d8'); },
+  smelt(c, s) { fillC(c, 0, 0, s * 0.31, '#7c2a2c'); fillC(c, 0, 0, s * 0.23, '#ff9a4a'); fillC(c, 0, 0, s * 0.12, '#ffe39a'); },
+  assemble(c, s, a) { gearPath(c, 0, 0, s * 0.34, 8, s * 0.075); softPoly(c, 0.06, '#eef3fb'); fillC(c, 0, 0, s * 0.13, dark(a, 0.5)); },
+  chem(c, s) { pit(c, 0, 0, s * 0.33, '#22624a', 0.06); c.save(); circ(c, 0, 0, s * 0.33); c.clip(); c.fillStyle = '#8fe6a0'; c.fillRect(-s, s * 0.02, s * 2, s); c.restore(); },
+  refine(c, s) { fillC(c, -s * 0.18, -s * 0.16, s * 0.2, '#f0e6fb'); fillC(c, s * 0.22, -s * 0.22, s * 0.12, '#f0e6fb'); fillC(c, -s * 0.2, s * 0.25, s * 0.11, '#f0e6fb'); fillR(c, s * 0.04, s * 0.08, s * 0.32, s * 0.24, 0.1, '#4b3a66'); },
+  launch(c, s) { fillC(c, 0, 0, s * 0.42, '#f2c53d'); fillC(c, 0, 0, s * 0.35, '#3d3346'); poly(c, [[0, -1.3], [0.42, -0.4], [0.42, 0.7], [0.8, 1.2], [-0.8, 1.2], [-0.42, 0.7], [-0.42, -0.4]]); softPoly(c, 0.1, '#ffffff'); poly(c, [[0, -1.3], [0.36, -0.55], [-0.36, -0.55]]); softPoly(c, 0.1, '#d95f43'); },
+  container(c, s) { for (const y of [-0.27, 0, 0.27]) fillR(c, -s * 0.32, y * s - s * 0.07, s * 0.64, s * 0.14, 0.05, '#c9c4e2'); },
+  unloader(c) { chevron(c, 0, 0, 0, 0.17, '#ffe3b8', 0.15); },
+  launcher(c, s) { fillC(c, 0, 0, s * 0.34, '#e4e6fb'); fillC(c, 0, 0, s * 0.24, INK2); fillC(c, 0, 0, s * 0.11, '#ffb84d'); },
+  pump(c, s, a) { fillC(c, 0, 0, s * 0.32, '#e9f6f6'); fillC(c, 0, 0, s * 0.2, dark(a, 0.2)); },
+  well(c, s) { line(c, -s * 0.28, s * 0.12, s * 0.28, -s * 0.16, s * 0.15, '#f0b04a'); fillC(c, 0, -0.02 * s, s * 0.09, WHITE); },
+  tank(c, s) { fillC(c, 0, 0, s * 0.42, '#efe8ec'); fillC(c, 0, 0, s * 0.27, '#6c5f7c'); },
+  burner(c, s) { fillR(c, -s * 0.3, -s * 0.28, s * 0.6, s * 0.2, 0.08, '#6d4f2c'); fillR(c, -s * 0.3, s * 0.08, s * 0.6, s * 0.2, 0.08, '#ff8a3d'); },
+  solar(c, s) { c.fillStyle = '#bcd9ff'; for (const k of [-1, 1]) { c.fillRect(-s * 0.4, k * s * 0.14 - 0.05, s * 0.8, 0.1); c.fillRect(k * s * 0.14 - 0.05, -s * 0.4, 0.1, s * 0.8); } },
+  turbine(c, s) { fillC(c, 0, 0, s * 0.36, WHITE); fillC(c, 0, 0, s * 0.27, '#5b4d66'); for (let i = 0; i < 3; i++) { c.save(); c.rotate(i * TAU / 6 + 0.3); fillR(c, -s * 0.24, -s * 0.05, s * 0.48, s * 0.1, 0.05, '#ffe9a6'); c.restore(); } },
+  reactor(c, s) { fillC(c, 0, 0, s * 0.36, '#6b2f5f'); fillC(c, 0, 0, s * 0.25, '#ffffff'); fillC(c, 0, 0, s * 0.15, '#ff8fd0'); },
+  substation(c, s) { for (const x of [-1, 1]) for (const y of [-1, 1]) fillC(c, x * s * 0.18, y * s * 0.18, s * 0.12, '#8d4d28'); },
+  booster(c, s) { fillC(c, 0, 0, s * 0.34, '#3a3042'); for (const y of [0.16, -0.1]) chevron(c, 0, y * s * 0.9, -TAU / 4, s * 0.12, '#e4f59a', s * 0.075); },
+  core(c) { fillC(c, 0, 0, 1.6, '#f6fffd'); fillC(c, 0, 0, 1.25, '#2aa79d'); ngon(c, 0, 0, 0.66, 6, TAU / 12); softPoly(c, 0.2, '#ffffff'); },
+};
+export function drawMap(c, b) {
+  const s = b.size, a = accentOf(b);
+  if (b.kind === 'pylon' && s === 1) { fillC(c, 0, 0, 0.36, '#6b4326'); fillC(c, 0, 0, 0.27, '#ffc27a'); return; }
+  const r = b.key === 'core' || b.key === 'reactor' ? s * 0.26 : b.key === 'tank' || b.kind === 'pump' || b.kind === 'launcher' ? s * 0.24 : Math.min(0.42, s * 0.16), i = 0.07;
+  fillR(c, -s / 2 + i, -s / 2 + i, s - i * 2, s - i * 2, r, dark(a, 0.5)); fillR(c, -s / 2 + i + 0.05, -s / 2 + i + 0.03, s - i * 2 - 0.1, s - i * 2 - 0.24, r, lite(a, 0.3)); fillR(c, -s / 2 + i + 0.13, -s / 2 + i + 0.14, s - i * 2 - 0.24, s - i * 2 - 0.38, r * 0.85, a);
+  c.save(); c.translate(0, -0.05); (MAP[b.key] || MAP[b.cat] || MAP[b.kind] || ((q, z) => fillC(q, 0, 0, z * 0.24, WHITE)))(c, s, a); c.restore();
+}
 
 // Flat belt tile for icons (the game itself draws belts in a shader).
 function beltTile(c, tier) {
@@ -366,14 +444,14 @@ export function hasPort(b) {
 }
 
 // Whole building with its parts at rest, for icons and stills.
-export function drawBuilding(c, b) {
+export function drawBuilding(c, b, port = true) {
   const part = (n, x = 0, y = 0, a = 0) => { c.save(); c.translate(x, y); c.rotate(a); PARTS[n][2](c); c.restore(); };
-  const tier = +b.key.slice(-1) - 1;
+  const tier = Math.min(2, Math.max(0, +b.key.slice(-1) - 1 || 0));
   if (b.kind === 'belt') return beltTile(c, tier);
   if (b.kind === 'bridge') { beltTile(c, tier); drawHood(c, 0, BELT_TINT[tier]); return part('arrowT', 0.22, -0.04); }
   if (b.key === 'pipe') { drawPipe(c, 5, 'body'); c.save(); c.globalCompositeOperation = 'source-atop'; line(c, -0.6, 0, 0.6, 0, 0.13, '#2f9fb0'); c.restore(); return; }
   if (b.key === 'pipe_bridge') { drawPipe(c, 4, 'body'); drawHood(c, 0, '#b7b0c4', true); return; }
-  drawBody(c, b.key);
+  drawBody(c, b);
   switch (b.key) {
     case 'drill1': part('bit1', 0, -0.06, 0.3); break; case 'drill2': part('bit2', 0, -0.06, 0.3); break; case 'drill3': part('laser', 0, -0.06, 0.5); fillC(c, 0, -0.06, 0.16, '#ff9db0'); break;
     case 'smelter1': fire(c, 0, 0.5, 0.25, 0.22); break;
@@ -391,18 +469,20 @@ export function drawBuilding(c, b) {
     case 'turbine': part('rotor', 0, -0.06, 0.2); break;
     case 'reactor': part('plasma', 0, -0.04); drum(c, 0, -0.06, 1.1, WHITE, 0.02); drum(c, 0, -0.08, 0.76, '#e667b0', 0.07); fillC(c, 0, -0.08, 0.46, '#fbd3ea'); break;
     case 'tank': fillC(c, 0, -0.04, 0.66, '#2f9fb0'); break;
+    case 'booster': part('boostFin', 0, -0.06, 0.2); fillC(c, 0, -0.06, 0.24, '#eefba8'); break;
     case 'splitter': part('arrowF', 0, -0.05); break; case 'overflow': part('arrowO', 0, -0.05); break;
     case 'sorter': c.save(); c.translate(0, -0.03); c.scale(0.38, 0.38); drawItem(c, ITEMS[14]); c.restore(); break;
     case 'unloader': chevron(c, 0, -0.03, 0, 0.1, '#ffe3b8'); break;
   }
-  if (hasPort(b) && b.size > 1) { const k = (b.size - 1) >> 1; part('port', b.size / 2 - 0.17, k + 0.5 - b.size / 2); }
+  if (port && hasPort(b) && b.size > 1) { const k = (b.size - 1) >> 1; part('port', b.size / 2 - 0.17, k + 0.5 - b.size / 2); }
 }
 function fire(c, x, y, w, h) { c.beginPath(); c.ellipse(x, y, w, h, 0, 0, TAU); c.fillStyle = '#ff8a3d'; c.fill(); c.beginPath(); c.ellipse(x, y + h * 0.25, w * 0.6, h * 0.6, 0, 0, TAU); c.fillStyle = '#ffd87a'; c.fill(); }
 
 // ---------------------------------------------------------------- items
 // A dark rim on light items and a light rim on dark ones keeps both readable on the dark belt.
 export function drawItem(c, d) {
-  const col = d.color, L = lum(col), rim = d.key === 'steel' ? '#c6d0de' : L < 0.36 ? lite(col, 0.45) : dark(col, 0.52), hi = lite(col, L < 0.36 ? 0.42 : 0.5), lo = dark(col, 0.22), w = 0.075;
+  const L = lum(d.color), col = L < 0.25 ? lite(d.color, 0.1) : d.color, // the darkest items would vanish on a belt
+     rim = d.key === 'steel' ? '#c6d0de' : L < 0.36 ? lite(col, 0.45) : dark(col, 0.52), hi = lite(col, L < 0.36 ? 0.42 : 0.5), lo = dark(col, 0.22), w = 0.075;
   const outlined = (path, fill = col) => { c.lineJoin = 'round'; path(); c.lineWidth = w * 2; c.strokeStyle = rim; c.stroke(); path(); c.fillStyle = fill; c.fill(); };
   c.save(); c.lineCap = c.lineJoin = 'round';
   switch (d.shape) {
@@ -465,8 +545,10 @@ export function drawItem(c, d) {
       outlined(p, '#f5eff2'); c.save(); p(); c.clip(); c.fillStyle = col; c.fillRect(-0.5, 0.0, 1, 0.6); c.fillStyle = 'rgba(255,255,255,.45)'; poly(c, [[-0.08, 0.0], [0.0, 0.0], [-0.14, 0.3], [-0.24, 0.3]]); c.fill(); c.restore(); fillC(c, 0.1, 0.2, 0.05, lite(col, 0.6)); outlined(() => rr(c, -0.14, -0.4, 0.28, 0.1, 0.04), lo); break;
     }
   }
+  if (!SHAPES.has(d.shape)) { outlined(() => rr(c, -0.33, -0.33, 0.66, 0.66, 0.2), lo); fillR(c, -0.33, -0.33, 0.66, 0.54, 0.2, col); fillR(c, -0.2, -0.22, 0.4, 0.3, 0.12, hi); fillC(c, 0, -0.07, 0.08, dark(col, 0.45)); }
   c.restore();
 }
+const SHAPES = new Set(['ore', 'crystal', 'plate', 'brick', 'beam', 'gear', 'coil', 'chip', 'block', 'motor', 'canister', 'weave', 'panel', 'rocket', 'vial']);
 export function drawFluid(c, d) {
   const p = () => { c.beginPath(); c.moveTo(0, -0.42); c.bezierCurveTo(0.1, -0.22, 0.31, -0.02, 0.31, 0.12); c.bezierCurveTo(0.31, 0.3, 0.17, 0.41, 0, 0.41); c.bezierCurveTo(-0.17, 0.41, -0.31, 0.3, -0.31, 0.12); c.bezierCurveTo(-0.31, -0.02, -0.1, -0.22, 0, -0.42); c.closePath(); };
   const L = lum(d.color); c.lineJoin = 'round'; p(); c.lineWidth = 0.14; c.strokeStyle = L < 0.3 ? '#8d7f9c' : dark(d.color, 0.5); c.stroke(); c.fillStyle = d.color; c.fill();

@@ -1,6 +1,6 @@
 // Boot and main loop. The simulation runs at a fixed 30 ticks a second; drawing runs at the
 // display's refresh rate and interpolates between ticks.
-import { TPS } from './data.js';
+import { TPS, TECHS } from './data.js';
 import { Game } from './sim/game.js';
 import { Renderer } from './render/renderer.js';
 import { UI } from './ui/ui.js';
@@ -8,8 +8,9 @@ import * as save from './save.js';
 import { audio } from './audio.js';
 
 const STEP = 1 / TPS;
-const TICK_BUDGET_MS = 24;       // never spend longer than this per frame on simulation
+const TICK_BUDGET_MS = 24; // never spend longer than this per frame on simulation
 const AUTOSAVE_MS = 60_000;
+const SCENE_MS = 500;
 
 const canvas = document.getElementById('game');
 const root = document.getElementById('ui');
@@ -36,24 +37,74 @@ function useGame(next) {
   if (window.regolith) window.regolith.game = game;
 }
 
+let lastSave = null; // {ok, where, savedAt} of the last automatic or asked-for save
+const keep = async () => {
+  const result = await save.autosave(game);
+  lastSave = result.ok ? result : { ...result, savedAt: Date.now() };
+  return lastSave;
+};
+
+/** Everything the interface can ask of the rest of the page. */
 const actions = {
-  setSpeed(s) { speed = s; acc = 0; },
+  setSpeed(s) {
+    speed = s;
+    acc = 0;
+  },
   getSpeed: () => speed,
-  save: (slot) => (slot === undefined ? save.autosave(game) : save.saveSlot(game, slot)),
+  save: keep,
+  lastSave: () => lastSave,
+  slots: save.slots,
   exportCode: () => save.exportCode(game),
-  async importCode(text) { useGame(await save.importCode(text)); },
-  newGame({ seed, mode } = {}) { useGame(new Game({ seed: seed ?? newSeed(), mode: mode || 'normal' })); },
+  async importCode(text) {
+    useGame(await save.importCode(text));
+  },
+  newGame({ seed, mode } = {}) {
+    useGame(new Game({ seed: seed ?? newSeed(), mode: mode || 'normal' }));
+  },
   loadGame: (g) => useGame(g),
   sound: (name) => audio.play(name),
   setVolume: (v) => audio.setVolume(v),
   getVolume: () => audio.getVolume(),
+  setMusicVolume: (v) => audio.setMusicVolume?.(v),
+  getMusicVolume: () => audio.getMusicVolume?.() ?? 0,
 };
 
 function resize() {
   renderer.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2.5));
 }
 
-const EVENT_SOUND = { research: 'research', goal: 'goal', launch: 'launch' };
+const EVENT_SOUND = {
+  research: 'research',
+  goal: 'goal',
+  order: 'order',
+  launch: 'launch',
+  mission: 'mission',
+  finale: 'finale',
+};
+
+/** Hands this frame's events to the renderer, the interface and the speakers. */
+function sendEvents() {
+  if (!game.events.length) return;
+  const sounds = new Set();
+  for (const ev of game.events) {
+    if (EVENT_SOUND[ev.t]) sounds.add(EVENT_SOUND[ev.t]);
+    renderer.onEvent?.(ev);
+    ui.onEvent(ev);
+  }
+  game.events.length = 0;
+  if (sounds.has('mission')) sounds.delete('launch'); // one rocket, one roar
+  for (const name of sounds) audio.play(name);
+}
+
+/** Tells the sound engine how busy the factory is, about twice a second. */
+function setScene() {
+  if (!game.power) return;
+  const activity = speed > 0 ? Math.min(1, Math.log10(1 + game.power.made / 100) / 2.5) : 0;
+  let tier = 0;
+  for (const t of TECHS) if (game.techLevel[t.id]) tier = Math.max(tier, t.tier);
+  if (audio.scene) audio.scene({ zoom: cam.zoom, activity, power: game.power.made, tier });
+  else audio.ambience?.(activity);
+}
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -66,24 +117,26 @@ function frame(now) {
     while (acc >= STEP) {
       game.tick();
       acc -= STEP;
-      if (performance.now() - start > TICK_BUDGET_MS) { acc = Math.min(acc, STEP * 0.999); break; }
+      if (performance.now() - start > TICK_BUDGET_MS) {
+        acc = Math.min(acc, STEP * 0.999);
+        break;
+      }
     }
   }
   const alpha = speed > 0 ? acc / STEP : 1;
 
-  for (const ev of game.events) {
-    if (EVENT_SOUND[ev.t]) audio.play(EVENT_SOUND[ev.t]);
-    ui.onEvent(ev);
-  }
-  game.events.length = 0;
-
+  sendEvents();
   ui.update(dt, now / 1000);
   renderer.draw(cam, alpha, ui.view, now / 1000);
 }
 
 async function boot() {
   let loaded = null;
-  try { loaded = await save.loadLatest(); } catch (e) { console.warn('Could not load the last save:', e); }
+  try {
+    loaded = await save.loadLatest();
+  } catch (e) {
+    console.warn('Could not load the last save:', e);
+  }
   game = loaded || new Game({ seed: newSeed(), mode: 'normal' });
 
   renderer = new Renderer(canvas, game);
@@ -93,14 +146,12 @@ async function boot() {
 
   addEventListener('resize', resize);
   addEventListener('pointerdown', () => audio.unlock(), { once: true });
-  const keep = () => { save.autosave(game).catch(() => {}); };
   setInterval(keep, AUTOSAVE_MS);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) keep();
+  });
   addEventListener('pagehide', keep);
-  setInterval(() => {
-    if (!game.power) return;
-    audio.ambience(speed > 0 ? Math.min(1, Math.log10(1 + game.power.made / 100) / 2.5) : 0);
-  }, 1000);
+  setInterval(setScene, SCENE_MS);
 
   // Handy in the browser console, and used by the automated browser tests.
   window.regolith = { game, renderer, ui, cam, actions };

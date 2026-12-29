@@ -8,12 +8,20 @@ import * as BP from '../src/ui/blueprint.js';
 import { plan } from '../src/ui/ratios.js';
 
 const game = () => new Game({ seed: 1, mode: 'sandbox' });
-const place = (g, items) => g.apply(BP.buildOrder(items).map((i) => ({ op: 'place', ...i })), { ghosts: true });
-const X = 240, Y = 262;
+const place = (g, items) =>
+  g.apply(
+    BP.buildOrder(items).map((i) => ({ op: 'place', ...i })),
+    { ghosts: true },
+  );
+const X = 240,
+  Y = 262;
 
 test('a dragged belt turns once and faces the way it goes', () => {
   const p = planBelt(game(), B.belt1, { x: X, y: Y }, { x: X + 3, y: Y + 2 }, 'h');
-  assert.deepEqual(p.items.map((i) => i.rot), [0, 0, 0, 1, 1, 1]);
+  assert.deepEqual(
+    p.items.map((i) => i.rot),
+    [0, 0, 0, 1, 1, 1],
+  );
 });
 test('crossing a belt tunnels under it and leaves it alone', () => {
   const g = game();
@@ -25,16 +33,29 @@ test('crossing a belt tunnels under it and leaves it alone', () => {
 });
 test('rows have no gaps and pylons stay linked', () => {
   const g = game();
-  assert.deepEqual(planRow(g, B.smelter1, { x: X, y: Y }, { x: X + 4, y: Y }, 0).items.map((i) => i.x - X), [0, 2, 4]);
+  assert.deepEqual(
+    planRow(g, B.smelter1, { x: X, y: Y }, { x: X + 4, y: Y }, 0).items.map((i) => i.x - X),
+    [0, 2, 4],
+  );
   place(g, planPylons(g, B.pylon, { x: X, y: Y }, { x: X + 12, y: Y }, 'h').items);
-  assert.equal(g.powerNets.size <= 1 || new Set(g.ents.filter((e) => e && e.type === B.pylon).map((e) => e.pnet)).size === 1, true);
+  assert.equal(
+    g.powerNets.size <= 1 ||
+      new Set(g.ents.filter((e) => e && e.type === B.pylon).map((e) => e.pnet)).size === 1,
+    true,
+  );
 });
 test('blueprints survive text codes and four turns', () => {
   const g = game();
-  place(g, [{ type: B.assembler1, x: X, y: Y, rot: 1, cfg: { recipe: 'gear' } }, { type: B.smelter1, x: X + 4, y: Y, rot: 0 }]);
+  place(g, [
+    { type: B.assembler1, x: X, y: Y, rot: 1, cfg: { recipe: 'gear' } },
+    { type: B.smelter1, x: X + 4, y: Y, rot: 0 },
+  ]);
   const bp = BP.capture(g, BP.idsInBox(g, { x0: X, y0: Y, x1: X + 5, y1: Y + 2 }), 'Test');
   assert.deepEqual(BP.decode(BP.encode(bp)), bp);
-  assert.deepEqual([1, 2, 3, 4].reduce((b) => BP.rotate(b), bp), bp);
+  assert.deepEqual(
+    [1, 2, 3, 4].reduce((b) => BP.rotate(b), bp),
+    bp,
+  );
   assert.throws(() => BP.decode('nonsense'), /not a blueprint/);
 });
 test('ratios: 60 basic kits a minute in Mk1 assemblers', () => {
@@ -42,15 +63,23 @@ test('ratios: 60 basic kits a minute in Mk1 assemblers', () => {
   for (const k in g.bonus) g.bonus[k] = 0; // sandbox starts with every upgrade
   const p = plan(g, 'kit_basic', 60, { assemble: 'assembler1', smelt: 'smelter1' });
   const count = (k) => p.steps.find((s) => s.recipe.id === R[k]).count;
-  assert.ok(Math.abs(count('kit_basic') - 3) < 1e-9 && Math.abs(count('gear') - 0.8) < 1e-9 && Math.abs(count('iron_plate') - 3.2) < 1e-9);
+  assert.ok(
+    Math.abs(count('kit_basic') - 3) < 1e-9 &&
+      Math.abs(count('gear') - 0.8) < 1e-9 &&
+      Math.abs(count('iron_plate') - 3.2) < 1e-9,
+  );
 });
 test('a tunnel exit follows the pointer and comes up past whatever is in the way', () => {
   const g = game();
-  g.ore.fill(1); g.terrain.fill(0);
+  g.ore.fill(1);
+  g.terrain.fill(0);
   place(g, [{ type: B.drill1, x: X + 1, y: Y, rot: 0 }]);
   const at = (p, rot = 0) => aimExit(g, B.bridge1, { x: X, y: Y }, rot, p);
-  assert.deepEqual([at({ x: X + 1, y: Y }).exit.x - X, at({ x: X + 1, y: Y }).exit.ok], [3, true]);   // pointing at the drill
-  assert.equal(at({ x: X + 4, y: Y }, 1).rot, 0);                                                      // entrance faced south
-  place(g, [{ type: B.drill1, x: X + 3, y: Y, rot: 0 }, { type: B.drill1, x: X + 5, y: Y, rot: 0 }]);
+  assert.deepEqual([at({ x: X + 1, y: Y }).exit.x - X, at({ x: X + 1, y: Y }).exit.ok], [3, true]); // pointing at the drill
+  assert.equal(at({ x: X + 4, y: Y }, 1).rot, 0); // entrance faced south
+  place(g, [
+    { type: B.drill1, x: X + 3, y: Y, rot: 0 },
+    { type: B.drill1, x: X + 5, y: Y, rot: 0 },
+  ]);
   assert.match(at({ x: X + 2, y: Y }).note, /No free tile/);
 });

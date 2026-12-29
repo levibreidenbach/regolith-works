@@ -62,8 +62,9 @@ export class Stats {
     });
     return out;
   }
-  load(o) {
+  /** `items` is how many kinds of item there were when the game was saved. */
+  load(o, items = NITEMS) {
     this.sec = o.sec; [this.pw.made, this.pw.wanted] = o.pw; this.power = o.power.map(([made, wanted]) => ({ made, wanted }));
-    for (const part of ['now', 'ten', 'secs', 'tens']) KINDS.forEach((k, j) => { const f = o[part][j]; for (let i = 0; i < f.length; i += 2) this[part][k][f[i]] = f[i + 1]; });
+    for (const part of ['now', 'ten', 'secs', 'tens']) KINDS.forEach((k, j) => { const f = o[part][j]; for (let i = 0; i < f.length; i += 2) this[part][k][Math.floor(f[i] / items) * NITEMS + f[i] % items] = f[i + 1]; });
   }
 }

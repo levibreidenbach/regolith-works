@@ -1,27 +1,40 @@
 // Ties the interface together. main.js calls update() every frame and draws ui.view.
-import { TECHS, BUILDINGS, B, GOALS, ITEMS, I } from '../data.js';
+import { TECHS, T, BUILDINGS, B, GOALS, ITEMS, I } from '../data.js';
 import { h, lower } from './dom.js';
 import { settings, remember } from './settings.js';
 import { History } from './history.js';
 import { Camera } from './camera.js';
 import { Census } from './census.js';
 import { Tools } from './tools.js';
+import { Clipboard } from './clipboard.js';
 import { Input } from './input.js';
 import { Dock } from './dock.js';
-import { Hud, nearestOre } from './hud.js';
-import { WorldMap, mapWindow } from './minimap.js';
+import { Hud } from './hud.js';
+import { Guide } from './guide.js';
+import { Tooltip } from './tooltip.js';
+import { Search } from './search.js';
+import { SpaceProgramme } from './missions.js';
+import { WorldMap } from './minimap.js';
 import { Inspector } from './inspector.js';
 import { Windows, Dialogs, Toasts } from './windows.js';
-import { researchWindow } from './research.js';
-import { stockWindow, productionWindow, itemsWindow, blueprintsWindow, menuWindow } from './screens.js';
+import { WINDOWS } from './screens/index.js';
 import { library } from './blueprint.js';
+
+const COMPACT_WIDTH = 1120;
+const SHORT_HEIGHT = 560;
 
 export class UI {
   constructor({ root, canvas, game, renderer, cam, actions }) {
     Object.assign(this, { root, canvas, game, renderer, cam, actions });
     this.view = { ghosts: [], hover: 0, selected: new Set(), box: null, overlay: 'none', grid: false };
     this.touch = matchMedia('(pointer: coarse)').matches;
-    this.lastSpeed = 1; this.clock = 0; this.slot = 0; this.now = 0;
+    this.rocketry = T.rocketry;
+    this.lastSpeed = 1;
+    this.clock = 0;
+    this.slot = 0;
+    this.now = 0;
+    this.measure();
+
     this.history = new History(this);
     this.camera = new Camera(this);
     this.census = new Census();
@@ -31,109 +44,277 @@ export class UI {
     this.map = new WorldMap(this);
     this.dock = new Dock(this);
     this.inspector = new Inspector(this);
-    this.windows = new Windows(this, { research: researchWindow, production: productionWindow, items: itemsWindow, stock: stockWindow, blueprints: blueprintsWindow, map: mapWindow, menu: menuWindow });
+    this.windows = new Windows(this, WINDOWS);
+    this.search = new Search(this);
+    this.space = new SpaceProgramme(this);
     this.tools = new Tools(this);
+    this.clipboard = new Clipboard(this);
     this.input = new Input(this);
+    this.guide = new Guide(this);
+    this.tooltip = new Tooltip(this);
+
     addEventListener('resize', () => this.resize());
+    // A mouse click should not leave the keyboard focus behind on a button of the main screen.
+    root.addEventListener('click', (e) => {
+      if (e.detail > 0 && !this.windows.open && !this.dialogs.open && !this.search.open)
+        document.activeElement?.blur?.();
+    });
     root.classList.toggle('touch', this.touch);
-    this.resize();
+    this.applySettings();
     this.dock.render();
     this.hud.refresh(1);
   }
-  get sandbox() { return this.game.mode === 'sandbox'; }
-  sound(name) { this.actions.sound(name); }
+
+  get sandbox() {
+    return this.game.mode === 'sandbox';
+  }
+  sound(name) {
+    this.actions.sound(name);
+  }
 
   setGame(game) {
     this.game = game;
-    this.history.clear(); this.census.reset();
-    this.tools.select(null); this.inspector.close(); this.windows.closeAll();
-    this.hud.reset(); this.map.reset(); this.dock.render(); this.hud.refresh(this.now);
+    this.history.clear();
+    this.census.reset();
+    this.space.reset();
+    this.tools.select(null);
+    this.inspector.close();
+    this.windows.closeAll();
+    this.hud.reset();
+    this.guide.reset();
+    this.map.reset();
+    this.dock.render();
+    this.hud.refresh(this.now);
   }
 
   // ---------------------------------------------------------------- frame
+
   update(dt, timeSec) {
     this.now = timeSec;
     this.input.update(dt);
     this.census.update(this.game, dt);
     this.map.update();
+    this.guide.update(dt);
+    this.tooltip.update(dt);
+    this.space.update(dt);
     this.clock += dt;
     if (this.clock < 0.05) return;
     this.clock = 0;
     // One part per 50 ms, so each refreshes five times a second and never all in the same frame.
     switch (this.slot++ % 4) {
-      case 0: this.hud.refresh(timeSec); break;
-      case 1: this.dock.refresh(); break;
-      case 2: this.windows.refresh(); this.inspector.refresh(); break;
-      case 3: this.map.refresh(); this.overlay();
+      case 0:
+        this.hud.refresh(timeSec);
+        break;
+      case 1:
+        this.dock.refresh();
+        break;
+      case 2:
+        this.windows.refresh();
+        this.inspector.refresh();
+        break;
+      case 3:
+        this.map.refresh();
+        this.overlay();
     }
   }
   overlay() {
-    const m = this.tools.def?.menu, k = this.tools.def?.kind;
-    this.view.overlay = m === 'power' ? 'power' : m === 'fluids' ? 'fluid' : settings.status ? 'status' : 'none';
-    this.view.grid = !!this.tools.active && k !== undefined;
+    const def = this.tools.def;
+    const byMenu = { power: 'power', fluids: 'fluid' }[def?.menu];
+    // A booster is placed by what it reaches, like a pylon.
+    this.view.overlay = byMenu || (def?.kind === 'booster' ? 'power' : settings.status ? 'status' : 'none');
+    this.view.grid = !!def;
   }
+
   onEvent(ev) {
-    if (ev.t === 'research') {
-      const t = TECHS[ev.id];
-      this.dock.render();
-      if (t) this.toasts.show(`${t.name} researched${t.unlocks.length ? '. New: ' + t.unlocks.map((k) => lower(BUILDINGS[B[k]].name)).join(', ') : ''}`, { icon: 'flask' });
-    } else if (ev.t === 'unlock') this.dock.render();
-    else if (ev.t === 'goal') {
-      const g = GOALS[ev.id ?? this.game.goal - 1], r = Object.entries(g?.reward || {});
-      if (g) this.toasts.show(`Goal done: ${lower(g.text)}${r.length ? '. The Core gets ' + r.map(([k, n]) => `${n} ${lower(ITEMS[I[k]].name)}`).join(' and ') : ''}`, { icon: 'check' });
-    } else if (ev.t === 'win') this.win();
-    else if (ev.t === 'launch' && this.game.launches > 1) this.toasts.show(`Rocket ${this.game.launches} launched`, { item: I.rocket_part });
+    const handler = {
+      research: () => this.onResearch(TECHS[ev.id]),
+      unlock: () => this.dock.render(),
+      goal: () => this.onGoal(GOALS[ev.id ?? this.game.goal - 1]),
+      order: () => this.hud.orders.onDone(ev),
+      launch: () => this.space.onLaunch(ev),
+      win: () => this.space.onFirst(),
+      mission: () => this.space.onMission(ev),
+      finale: () => this.space.onFinale(),
+    }[ev.t];
+    handler?.();
   }
-  win() {
-    const hours = this.game.tickCount / 30 / 3600;
-    this.dialogs.ask({ title: 'You reached orbit', text: `Your first rocket left the planet after ${hours < 1 ? Math.round(hours * 60) + ' minutes' : hours.toFixed(1) + ' hours'}. Its orbital data pays for upgrades that never run out, and there are bigger goals waiting.`, buttons: [{ text: 'Keep building', value: 1, main: true }] });
+  onResearch(t) {
+    this.dock.render();
+    if (!t) return;
+    const news = t.unlocks.map((k) => lower(BUILDINGS[B[k]].name));
+    const idle = !this.game.research.queue.length;
+    this.toasts.show(`${t.name} researched${news.length ? '. New: ' + news.join(', ') : ''}`, {
+      icon: 'flask',
+      action: idle ? { text: 'Pick the next', run: () => this.windows.toggle('research') } : undefined,
+    });
+  }
+  onGoal(goal) {
+    if (!goal) return;
+    const gifts = Object.entries(goal.reward || {}).map(([k, n]) => `${n} ${lower(ITEMS[I[k]].name)}`);
+    this.toasts.show(
+      `Goal done: ${lower(goal.text)}${gifts.length ? '. The Core gets ' + gifts.join(' and ') : ''}`,
+      {
+        icon: 'check',
+      },
+    );
   }
 
   // ---------------------------------------------------------------- layout
-  resize() {
-    this.width = innerWidth; this.height = innerHeight;
-    this.compact = innerWidth < 1000 || innerHeight < 560;
-    this.root.classList.toggle('compact', this.compact);
-    this.root.classList.toggle('short', innerHeight < 560);
-    this.hud.pickAt = 0; this.map.sig = '';
-    this.free = null;
+
+  /** width and height are the window in CSS pixels, as the camera uses them. innerWidth is what panels have to fit in. */
+  measure() {
+    this.scale = settings.scale;
+    this.width = innerWidth;
+    this.height = innerHeight;
+    this.innerWidth = this.width / this.scale;
+    this.innerHeight = this.height / this.scale;
+    this.compact = this.innerWidth < COMPACT_WIDTH || this.innerHeight < SHORT_HEIGHT;
+    this.short = this.innerHeight < SHORT_HEIGHT;
   }
-  setTouch(on) { if (on !== this.touch) { this.touch = on; this.root.classList.toggle('touch', on); this.dock.sync(); } }
-  /** The part of the screen not under the top strip, the console or the inspector. */
+  resize() {
+    this.measure();
+    const s = this.scale;
+    Object.assign(this.root.style, {
+      width: s === 1 ? '' : `${100 / s}%`,
+      height: s === 1 ? '' : `${100 / s}%`,
+      transform: s === 1 ? '' : `scale(${s})`,
+    });
+    this.root.classList.toggle('compact', this.compact);
+    this.root.classList.toggle('short', this.short);
+    this.hud.pickAt = 0;
+    this.map.sig = '';
+    this.map.small.hidden = this.compact;
+    this.free = null;
+    this.dock.sync();
+  }
+  /** Applies what the settings screen can change. */
+  applySettings() {
+    const { particles, shadows, motion } = settings;
+    Object.assign((this.renderer.settings ||= {}), { particles, shadows, motion });
+    this.root.classList.toggle('still', !motion);
+    this.resize();
+  }
+  setTouch(on) {
+    if (on === this.touch) return;
+    this.touch = on;
+    this.root.classList.toggle('touch', on);
+    this.dock.sync();
+  }
+  /** The part of the window not under the top strip, the console or the inspector, in CSS pixels. */
   freeArea() {
     if (this.free) return this.free;
-    const y = this.root.querySelector('.top').getBoundingClientRect().bottom, ins = this.inspector.id ? this.inspector.el.getBoundingClientRect() : null;
-    let w = this.width, bottom = this.dock.el.getBoundingClientRect().top;
-    if (ins) { if (ins.width > this.width * 0.8) bottom = Math.min(bottom, ins.top); else w = ins.left; }
+    const y = this.hud.menuBtn.getBoundingClientRect().bottom;
+    let w = this.width;
+    let bottom = this.dock.el.getBoundingClientRect().top;
+    if (this.inspector.id) {
+      const r = this.inspector.el.getBoundingClientRect();
+      if (r.width > this.width * 0.8) bottom = Math.min(bottom, r.top);
+      else w = r.left;
+    }
     return (this.free = { x: 0, y, w, h: Math.max(80, bottom - y) });
   }
-  onWindow() { this.free = null; this.root.classList.toggle('has-inspector', !!this.inspector.id); this.root.classList.toggle('has-window', !!this.windows?.open); }
-  onToolChange() { this.dock.sync(); this.root.classList.toggle('has-tool', !!this.tools.active); this.overlay(); }
+  /** Moves an element that lies at the top left of the interface to a point given in CSS pixels. */
+  moveTo(el, x, y) {
+    el.style.transform = `translate(${(x / this.scale).toFixed(1)}px,${(y / this.scale).toFixed(1)}px)`;
+  }
+  /** Puts a note of a given size next to a point, wherever there is room. */
+  putBeside(el, p, size) {
+    const f = this.freeArea();
+    let y = p.y + 22;
+    if (y + size.h > f.y + f.h) y = p.y - size.h - 14;
+    const x = Math.min(p.x + 20, this.width - size.w - 8);
+    this.moveTo(el, Math.max(8, Math.round(x)), Math.max(8, Math.round(y)));
+  }
+  onWindow() {
+    this.free = null;
+    this.root.classList.toggle('has-inspector', !!this.inspector.id);
+    this.root.classList.toggle('has-window', !!this.windows?.open);
+  }
+  onToolChange() {
+    this.dock.sync();
+    this.root.classList.toggle('has-tool', !!this.tools.active);
+    this.free = null;
+    this.overlay();
+  }
 
   // ---------------------------------------------------------------- commands
-  tapWorld(sx, sy) { const e = this.tools.entityAtScreen(sx, sy); if (e && e.id !== this.inspector.id) this.inspector.show(e.id); else this.inspector.close(); }
+
+  tapWorld(sx, sy) {
+    const e = this.tools.entityAtScreen(sx, sy);
+    if (e && e.id !== this.inspector.id) this.inspector.show(e.id);
+    else this.inspector.close();
+  }
+  /** Goes to a building and opens its panel. */
+  showEntity(e) {
+    this.tools.select(null);
+    this.windows.closeAll();
+    this.inspector.show(e.id);
+    this.camera.flyTo(e.x + e.size / 2, e.y + e.size / 2, Math.max(28, this.cam.zoom));
+  }
   rotate(d) {
     if (this.tools.rotate(d)) return;
-    const e = this.inspector.id ? this.inspector.ref : this.touch ? null : this.game.ents[this.view.hover];
-    if (e && e.id !== this.game.core.id) this.tools.apply([{ op: 'rotate', x: e.x, y: e.y, rot: (e.rot + d + 4) % 4 }], 'rotate');
+    const hovered = this.touch ? null : this.game.ents[this.view.hover];
+    const e = this.inspector.id ? this.inspector.ref : hovered;
+    if (!e || e.id === this.game.core.id) return;
+    this.tools.apply([{ op: 'rotate', x: e.x, y: e.y, rot: (e.rot + d + 4) % 4 }], 'rotate');
   }
-  setSpeed(s) { if (s) this.lastSpeed = s; this.actions.setSpeed(s); this.hud.refresh(this.now); this.sound('click'); }
-  togglePause() { this.setSpeed(this.actions.getSpeed() ? 0 : this.lastSpeed); }
-  toggleStatus() { remember({ status: !settings.status }); this.overlay(); }
-  escape() { if (this.dialogs.open) this.dialogs.open(null); else if (!this.tools.cancel() && !this.windows.closeAll() && !this.inspector.close()) this.windows.toggle('menu'); }
-  findOre(key) { const p = nearestOre(this.game, key); if (p) this.camera.flyTo(p.x, p.y, Math.max(20, Math.min(32, this.cam.zoom))); }
+  setSpeed(s) {
+    if (s) this.lastSpeed = s;
+    this.actions.setSpeed(s);
+    this.hud.refresh(this.now);
+    this.sound('click');
+  }
+  togglePause() {
+    this.setSpeed(this.actions.getSpeed() ? 0 : this.lastSpeed);
+  }
+  toggleStatus() {
+    remember({ status: !settings.status });
+    this.overlay();
+  }
+  /** Escape steps back one thing at a time, and opens the menu when there is nothing left to leave. */
+  escape() {
+    if (this.dialogs.open) this.dialogs.open(null);
+    else if (this.search.close() || this.tools.cancel() || this.windows.closeAll() || this.inspector.close())
+      return;
+    else this.windows.toggle('menu');
+  }
+  goHome() {
+    const c = this.game.core;
+    this.camera.flyTo(c.x + c.size / 2, c.y + c.size / 2, Math.max(20, Math.min(36, this.cam.zoom)));
+  }
   researchProgress() {
-    const g = this.game, id = g.research.queue[0];
+    const g = this.game;
+    const id = g.research.queue[0];
     if (id === undefined) return 0;
-    let need = 0, paid = 0;
+    let need = 0;
+    let paid = 0;
     const cost = g.techCost(id);
-    for (const k in cost) { need += cost[k]; paid += Math.min(cost[k], g.research.paid[k] || 0); }
+    for (const k in cost) {
+      need += cost[k];
+      paid += Math.min(cost[k], g.research.paid[k] || 0);
+    }
     return need ? paid / need : 0;
   }
   async saveBlueprint(bp) {
-    const name = h('input', { type: 'text', maxlength: 40, value: bp.name === 'Blueprint' ? '' : bp.name, placeholder: 'Name', 'aria-label': 'Blueprint name' });
-    if (!(await this.dialogs.ask({ title: 'Save this blueprint', body: name, buttons: [{ text: 'Cancel', value: false }, { text: 'Save', value: true, main: true }] }))) return;
-    const ok = library.add({ ...bp, name: name.value.trim() || 'Blueprint' });
-    this.toasts.show(ok ? 'Saved to your blueprints' : 'Saved for this visit only: this browser blocks storage. Copy its code to keep it.', { icon: 'library' });
+    const name = h('input', {
+      type: 'text',
+      maxlength: 40,
+      value: bp.name === 'Blueprint' ? '' : bp.name,
+      placeholder: 'Name',
+      'aria-label': 'Blueprint name',
+    });
+    const buttons = [
+      { text: 'Cancel', value: false },
+      { text: 'Save', value: true, main: true },
+    ];
+    if (!(await this.dialogs.ask({ title: 'Save this blueprint', body: name, buttons }))) return;
+    const { w, h: height, items } = bp;
+    const ok = library.add({ name: name.value.trim() || 'Blueprint', w, h: height, items });
+    this.toasts.show(
+      ok
+        ? 'Saved to your blueprints'
+        : 'Saved for this visit only: this browser blocks storage. Copy its code to keep it.',
+      { icon: 'library', action: { text: 'Open', run: () => this.windows.toggle('blueprints') } },
+    );
   }
 }

@@ -35,12 +35,21 @@ export function check(game, item) {
 /** What a plan costs after refunds for anything it replaces: Map(itemId -> n), n > 0 only. */
 export function planCost(game, items) {
   const cost = new Map();
-  const add = (def, sign) => { for (const k in def.cost) { const id = ITEMS.findIndex((d) => d && d.key === k); cost.set(id, (cost.get(id) || 0) + sign * def.cost[k]); } };
+  const add = (def, sign) => {
+    for (const k in def.cost) {
+      const id = ITEMS.findIndex((d) => d && d.key === k);
+      cost.set(id, (cost.get(id) || 0) + sign * def.cost[k]);
+    }
+  };
   const refunded = new Set();
   for (const it of items) {
     if (!it.ok) continue;
     add(BUILDINGS[it.type], 1);
-    for (const id of it.replaces || []) if (!refunded.has(id) && game.ents[id]) { refunded.add(id); add(BUILDINGS[game.ents[id].type], -1); }
+    for (const id of it.replaces || [])
+      if (!refunded.has(id) && game.ents[id]) {
+        refunded.add(id);
+        add(BUILDINGS[game.ents[id].type], -1);
+      }
   }
   for (const [id, n] of cost) if (n <= 0) cost.delete(id);
   return cost;
@@ -51,12 +60,29 @@ export function planCost(game, items) {
 /** Tiles from a to b, first along `axis` ('h' or 'v'). Each tile faces the way it leads; the corner faces the second leg. */
 export function lPath(a, b, axis, rot = 0) {
   const path = [];
-  const sx = Math.sign(b.x - a.x), sy = Math.sign(b.y - a.y);
-  const hd = sx > 0 ? 0 : 2, vd = sy > 0 ? 1 : 3;
+  const sx = Math.sign(b.x - a.x),
+    sy = Math.sign(b.y - a.y);
+  const hd = sx > 0 ? 0 : 2,
+    vd = sy > 0 ? 1 : 3;
   if (!sx && !sy) return [{ x: a.x, y: a.y, dir: rot, leg: 0 }];
   let { x, y } = a;
-  const legs = axis === 'h' ? [[sx, 0, hd, Math.abs(b.x - a.x)], [0, sy, vd, Math.abs(b.y - a.y)]] : [[0, sy, vd, Math.abs(b.y - a.y)], [sx, 0, hd, Math.abs(b.x - a.x)]];
-  legs.forEach(([dx, dy, dir, n], leg) => { for (let i = 0; i < n; i++) { path.push({ x, y, dir, leg }); x += dx; y += dy; } });
+  const legs =
+    axis === 'h'
+      ? [
+          [sx, 0, hd, Math.abs(b.x - a.x)],
+          [0, sy, vd, Math.abs(b.y - a.y)],
+        ]
+      : [
+          [0, sy, vd, Math.abs(b.y - a.y)],
+          [sx, 0, hd, Math.abs(b.x - a.x)],
+        ];
+  legs.forEach(([dx, dy, dir, n], leg) => {
+    for (let i = 0; i < n; i++) {
+      path.push({ x, y, dir, leg });
+      x += dx;
+      y += dy;
+    }
+  });
   const last = path[path.length - 1];
   path.push({ x, y, dir: last.dir, leg: last.leg });
   return path;
@@ -77,11 +103,24 @@ function bridgeRuns(cells, range, allowed) {
     const leg = cells[i].leg;
     const cross = (k) => cells[k] && cells[k].leg === leg && cells[k].state === 'cross';
     while (cross(j + 1) || cross(j + 2)) j++;
-    const a = cells[i - 1], b = cells[j + 1];
+    const a = cells[i - 1],
+      b = cells[j + 1];
     // The tile before a run at the start of the second leg is the last tile of the first leg, which faces the wrong way.
-    const good = allowed && a && b && a.state === 'free' && b.state === 'free' && a.leg === leg && b.leg === leg && a.dir === b.dir && j + 1 - (i - 1) <= range;
-    if (good) { a.state = 'in'; b.state = 'out'; for (let k = i; k <= j; k++) cells[k].state = 'under'; }
-    else for (let k = i; k <= j; k++) if (cells[k].state === 'cross') cells[k].state = 'bad';
+    const good =
+      allowed &&
+      a &&
+      b &&
+      a.state === 'free' &&
+      b.state === 'free' &&
+      a.leg === leg &&
+      b.leg === leg &&
+      a.dir === b.dir &&
+      j + 1 - (i - 1) <= range;
+    if (good) {
+      a.state = 'in';
+      b.state = 'out';
+      for (let k = i; k <= j; k++) cells[k].state = 'under';
+    } else for (let k = i; k <= j; k++) if (cells[k].state === 'cross') cells[k].state = 'bad';
     i = j;
   }
 }
@@ -104,16 +143,25 @@ function classifyBelt(game, type, path, trimEnd) {
       if (e.rot === c.dir) c.state = 'free';
       else if (cells.length === 1) c.state = 'free';
       else if (i === 0) c.state = startsBranch(game, e, c.dir) ? 'branch' : 'free';
-      else if (isLast && trimEnd) c.state = (e.rot + 2) % 4 === c.dir && cells[i - 1].reversed ? 'free' : 'drop';
-      else if ((e.rot + 2) % 4 === c.dir) { c.state = 'free'; c.reversed = true; }
-      else c.state = corner ? 'free' : 'cross';
+      else if (isLast && trimEnd)
+        c.state = (e.rot + 2) % 4 === c.dir && cells[i - 1].reversed ? 'free' : 'drop';
+      else if ((e.rot + 2) % 4 === c.dir) {
+        c.state = 'free';
+        c.reversed = true;
+      } else c.state = corner ? 'free' : 'cross';
     } else if (kind === 'bridge' && e.rot === c.dir) {
       c.state = 'keep';
-      c.upgrade = bridge >= 0 && bridge !== e.type && BUILDINGS[bridge].speed > BUILDINGS[e.type].speed ? bridge : -1;
+      c.upgrade =
+        bridge >= 0 && bridge !== e.type && BUILDINGS[bridge].speed > BUILDINGS[e.type].speed ? bridge : -1;
       const partner = e.link && !e.isExit ? game.ents[e.link] : null;
       if (partner) {
-        const j = cells.findIndex((q, k) => k > i && q.x === partner.x && q.y === partner.y && q.leg === c.leg);
-        if (j > 0) { for (let k = i + 1; k < j; k++) cells[k].state = 'under'; i = j - 1; }
+        const j = cells.findIndex(
+          (q, k) => k > i && q.x === partner.x && q.y === partner.y && q.leg === c.leg,
+        );
+        if (j > 0) {
+          for (let k = i + 1; k < j; k++) cells[k].state = 'under';
+          i = j - 1;
+        }
       }
     } else if (JUNCTIONS.has(kind)) c.state = isLast ? 'drop' : 'keep';
     else c.state = isLast && kind === 'bridge' ? 'drop' : 'cross';
@@ -138,7 +186,8 @@ const inside = (e, p) => p.x >= e.x && p.y >= e.y && p.x < e.x + e.size && p.y <
  * Starting on a machine starts from its output, ending on a building stops at its edge.
  */
 export function planBelt(game, type, a, b, axis = 'h', rot = 0) {
-  const from = entityAt(game, a.x, a.y), to = entityAt(game, b.x, b.y);
+  const from = entityAt(game, a.x, a.y),
+    to = entityAt(game, b.x, b.y);
   const solid = (e) => e && !BELTISH.has(BUILDINGS[e.type].kind);
   let start = a;
   if (solid(from) && !(to && to.id === from.id) && from.id !== game.core.id) {
@@ -153,21 +202,46 @@ export function planBelt(game, type, a, b, axis = 'h', rot = 0) {
     if (from && BUILDINGS[from.type].kind !== 'belt' && !solid(from) && path.length > 1) path.shift();
     const { cells, bridge } = classifyBelt(game, type, path, true);
     const items = [];
-    let bad = 0, note = null;
+    let bad = 0,
+      note = null;
     for (const c of cells) {
       if (c.state === 'under' || c.state === 'drop') continue;
-      if (c.state === 'keep') { if (c.upgrade >= 0) items.push(check(game, { type: c.upgrade, x: c.x, y: c.y, rot: c.dir })); continue; }
-      if (c.state === 'bad') { bad++; items.push({ type, x: c.x, y: c.y, rot: c.dir, ok: false, reason: c.reason || 'blocked', replaces: [] }); continue; }
-      let t = type, r = c.dir;
+      if (c.state === 'keep') {
+        if (c.upgrade >= 0) items.push(check(game, { type: c.upgrade, x: c.x, y: c.y, rot: c.dir }));
+        continue;
+      }
+      if (c.state === 'bad') {
+        bad++;
+        items.push({
+          type,
+          x: c.x,
+          y: c.y,
+          rot: c.dir,
+          ok: false,
+          reason: c.reason || 'blocked',
+          replaces: [],
+        });
+        continue;
+      }
+      let t = type,
+        r = c.dir;
       const e = entityAt(game, c.x, c.y);
-      if (c.state === 'in' || c.state === 'out') { t = bridge; note = 'Tunnels under what is in the way'; }
-      if (c.state === 'branch') { t = B.splitter; r = e.rot; note = 'Branches off with a splitter'; }
+      if (c.state === 'in' || c.state === 'out') {
+        t = bridge;
+        note = 'Tunnels under what is in the way';
+      }
+      if (c.state === 'branch') {
+        t = B.splitter;
+        r = e.rot;
+        note = 'Branches off with a splitter';
+      }
       if (e && e.type === t && e.rot === r) continue;
       const it = check(game, { type: t, x: c.x, y: c.y, rot: r });
       if (!it.ok) bad++;
       items.push(it);
     }
-    if (bad && bridge < 0 && items.some((i) => i.reason === 'blocked')) note = 'Research tunnels to cross this';
+    if (bad && bridge < 0 && items.some((i) => i.reason === 'blocked'))
+      note = 'Research tunnels to cross this';
     return { items, bad, note };
   };
   const first = build(axis);
@@ -178,12 +252,16 @@ export function planBelt(game, type, a, b, axis = 'h', rot = 0) {
 
 /** Pipes: like belts without direction. Existing pipes are reused, obstacles are tunnelled under. */
 export function planPipe(game, type, a, b, axis = 'h') {
-  const isPipe = (e) => e && (BUILDINGS[e.type].kind === 'pipe');
-  const from = entityAt(game, a.x, a.y), to = entityAt(game, b.x, b.y);
+  const isPipe = (e) => e && BUILDINGS[e.type].kind === 'pipe';
+  const from = entityAt(game, a.x, a.y),
+    to = entityAt(game, b.x, b.y);
   const bridge = game.unlocked.has(B.pipe_bridge) ? B.pipe_bridge : -1;
   const build = (ax) => {
     let path = lPath(a, b, ax);
-    if (path.length > 1) path = path.filter((p) => !(from && !isPipe(from) && inside(from, p)) && !(to && !isPipe(to) && inside(to, p)));
+    if (path.length > 1)
+      path = path.filter(
+        (p) => !(from && !isPipe(from) && inside(from, p)) && !(to && !isPipe(to) && inside(to, p)),
+      );
     const cells = path.map((p) => {
       const e = entityAt(game, p.x, p.y);
       const c = check(game, { ...p, type, rot: 0 });
@@ -191,21 +269,32 @@ export function planPipe(game, type, a, b, axis = 'h') {
       return c;
     });
     bridgeRuns(cells, bridge >= 0 ? BUILDINGS[bridge].range : 0, bridge >= 0);
-    const items = [], nets = new Set();
-    let bad = 0, note = null;
+    const items = [],
+      nets = new Set();
+    let bad = 0,
+      note = null;
     for (const c of cells) {
       if (c.state === 'under') continue;
-      if (c.state === 'keep') { touchFluid(game, c, nets, true); continue; }
+      if (c.state === 'keep') {
+        touchFluid(game, c, nets, true);
+        continue;
+      }
       let it = { type, x: c.x, y: c.y, rot: 0, ok: c.ok, reason: c.reason, replaces: c.replaces || [] };
-      if (c.state === 'in' || c.state === 'out') { it = check(game, { type: bridge, x: c.x, y: c.y, rot: c.state === 'in' ? c.dir : (c.dir + 2) % 4 }); note = 'Tunnels under what is in the way'; }
-      else touchFluid(game, c, nets, false);
+      if (c.state === 'in' || c.state === 'out') {
+        it = check(game, { type: bridge, x: c.x, y: c.y, rot: c.state === 'in' ? c.dir : (c.dir + 2) % 4 });
+        note = 'Tunnels under what is in the way';
+      } else touchFluid(game, c, nets, false);
       if (c.state === 'bad') it.ok = false;
       if (!it.ok) bad++;
       items.push(it);
     }
     const fluids = new Set([...nets].map((n) => game.nets.get(n)?.fluid).filter(Boolean));
-    if (fluids.size > 1) { // each tile is fine alone, but together they would join two networks
-      for (const it of items) { it.ok = false; it.reason = 'fluids'; }
+    if (fluids.size > 1) {
+      // each tile is fine alone, but together they would join two networks
+      for (const it of items) {
+        it.ok = false;
+        it.reason = 'fluids';
+      }
       bad = items.length;
       note = `Would mix ${[...fluids].map((f) => FLUIDS[f].name.toLowerCase()).join(' and ')}`;
     }
@@ -217,7 +306,11 @@ export function planPipe(game, type, a, b, axis = 'h') {
   return other.bad < first.bad ? other : first;
 }
 function touchFluid(game, p, nets, self) {
-  if (self) { const e = entityAt(game, p.x, p.y); if (e?.net) nets.add(e.net); return; }
+  if (self) {
+    const e = entityAt(game, p.x, p.y);
+    if (e?.net) nets.add(e.net);
+    return;
+  }
   for (let d = 0; d < 4; d++) {
     const e = entityAt(game, p.x + DX[d], p.y + DY[d]);
     if (e?.net && BUILDINGS[e.type].kind === 'pipe') nets.add(e.net);
@@ -229,13 +322,15 @@ function touchFluid(game, p, nets, self) {
 /** A gapless row or column of any other building, from anchor a towards anchor b. */
 export function planRow(game, type, a, b, rot, cfg) {
   const s = BUILDINGS[type].size;
-  const dx = b.x - a.x, dy = b.y - a.y;
+  const dx = b.x - a.x,
+    dy = b.y - a.y;
   const horizontal = Math.abs(dx) >= Math.abs(dy);
   const n = Math.min(MAX_ROW, Math.floor((Math.abs(horizontal ? dx : dy) + s * 0.5) / s) + 1);
   const step = Math.sign(horizontal ? dx : dy) * s;
   const items = [];
   for (let i = 0; i < n; i++) {
-    const x = a.x + (horizontal ? step * i : 0), y = a.y + (horizontal ? 0 : step * i);
+    const x = a.x + (horizontal ? step * i : 0),
+      y = a.y + (horizontal ? 0 : step * i);
     const e = entityAt(game, x, y);
     if (e && e.type === type && e.x === x && e.y === y && e.rot === rot && n > 1) continue;
     items.push(check(game, { type, x, y, rot, cfg }));
@@ -244,13 +339,19 @@ export function planRow(game, type, a, b, rot, cfg) {
 }
 
 /** Furthest spacing at which two pylons of this type still link and their covered squares still touch. */
-export function pylonSpacing(def) { return Math.min(def.link, def.cover * 2 + def.size); }
+export function pylonSpacing(def) {
+  return Math.min(def.link, def.cover * 2 + def.size);
+}
 
 /** Pylons along an L path as far apart as they can be, stepping back when the ideal tile is taken. */
 export function planPylons(game, type, a, b, axis, rot = 0) {
-  const def = BUILDINGS[type], gap = pylonSpacing(def);
+  const def = BUILDINGS[type],
+    gap = pylonSpacing(def);
   const path = lPath(a, b, axis);
-  if (path.length === 1) { const items = [check(game, { type, x: a.x, y: a.y, rot })]; return { items, bad: items[0].ok ? 0 : 1, note: null }; }
+  if (path.length === 1) {
+    const items = [check(game, { type, x: a.x, y: a.y, rot })];
+    return { items, bad: items[0].ok ? 0 : 1, note: null };
+  }
   const items = [];
   const dist = (p, q) => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y));
   const near = (p, q) => dist(p, q) <= gap && Math.hypot(p.x - q.x, p.y - q.y) <= Math.max(gap, def.link);
@@ -260,22 +361,32 @@ export function planPylons(game, type, a, b, axis, rot = 0) {
     return it.ok ? it : null;
   };
   const start = entityAt(game, a.x, a.y);
-  let at = 0, last = path[0];
+  let at = 0,
+    last = path[0];
   if (!(start && BUILDINGS[start.type].kind === 'pylon')) {
-    let i = 0, it = null;
+    let i = 0,
+      it = null;
     while (i < path.length && !(it = free(path[i]))) i++;
     if (!it) return { items: [check(game, { type, x: a.x, y: a.y, rot })], bad: 1, note: null };
-    items.push(it); at = i; last = path[i];
+    items.push(it);
+    at = i;
+    last = path[i];
   }
   while (at < path.length - 1) {
     let far = at;
     while (far + 1 < path.length && near(path[far + 1], last)) far++;
     const end = far === path.length - 1;
     if (end && dist(path[far], last) <= def.cover) break; // the end is covered already
-    let i = far, it = null;
+    let i = far,
+      it = null;
     while (i > at && !(it = free(path[i]))) i--;
-    if (!it) { items.push({ type, x: path[far].x, y: path[far].y, rot, ok: false, reason: 'blocked', replaces: [] }); return { items, bad: 1, note: 'No free tile within reach of the last pylon' }; }
-    items.push(it); at = i; last = path[i];
+    if (!it) {
+      items.push({ type, x: path[far].x, y: path[far].y, rot, ok: false, reason: 'blocked', replaces: [] });
+      return { items, bad: 1, note: 'No free tile within reach of the last pylon' };
+    }
+    items.push(it);
+    at = i;
+    last = path[i];
     if (end) break;
   }
   return { items, bad: items.filter((i) => !i.ok).length, note: null };
@@ -288,16 +399,21 @@ export function snapExit(def, a, rot, p) {
   return { x: a.x + DX[rot] * d, y: a.y + DY[rot] * d };
 }
 /** Belt tunnel ends both face the way items travel. Pipe tunnel ends face each other. */
-export function exitRot(def, rot) { return def.kind === 'pipebridge' ? (rot + 2) % 4 : rot; }
+export function exitRot(def, rot) {
+  return def.kind === 'pipebridge' ? (rot + 2) % 4 : rot;
+}
 
 /**
  * Where a tunnel from `a` comes up when the player points at `p`. It heads whichever way the pointer is (or `rot` if it is
  * on the entrance), and if that tile is taken it carries on under the obstacle to the first free one in range.
  */
 export function aimExit(game, type, a, rot, p) {
-  const def = BUILDINGS[type], dx = p.x - a.x, dy = p.y - a.y;
+  const def = BUILDINGS[type],
+    dx = p.x - a.x,
+    dy = p.y - a.y;
   if (dx || dy) rot = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3;
-  const first = snapExit(def, a, rot, p), d0 = Math.abs(first.x - a.x) + Math.abs(first.y - a.y);
+  const first = snapExit(def, a, rot, p),
+    d0 = Math.abs(first.x - a.x) + Math.abs(first.y - a.y);
   let exit = null;
   for (let d = d0; d <= def.range; d++) {
     const it = check(game, { type, x: a.x + DX[rot] * d, y: a.y + DY[rot] * d, rot: exitRot(def, rot) });
@@ -305,7 +421,14 @@ export function aimExit(game, type, a, rot, p) {
     if (it.ok) return { rot, exit: it, note: null };
     if (it.reason !== 'blocked' && it.reason !== 'terrain') break;
   }
-  return { rot, exit, note: exit.reason === 'blocked' || exit.reason === 'terrain' ? `No free tile in reach. This tunnel goes under ${def.range - 1} tiles` : null };
+  return {
+    rot,
+    exit,
+    note:
+      exit.reason === 'blocked' || exit.reason === 'terrain'
+        ? `No free tile in reach. This tunnel goes under ${def.range - 1} tiles`
+        : null,
+  };
 }
 
 export function planTunnel(game, type, a, b, rot) {
@@ -322,14 +445,22 @@ export function planTunnel(game, type, a, b, rot) {
 
 /** What a drill placed here would dig: { item, perSec } or null. Uses the most common ore under it. */
 export function drillYield(game, type, x, y) {
-  const def = BUILDINGS[type], count = {};
-  for (let j = 0; j < def.size; j++) for (let i = 0; i < def.size; i++) {
-    if (x + i < 0 || y + j < 0 || x + i >= game.W || y + j >= game.H) continue;
-    const o = game.ore[(y + j) * game.W + x + i];
-    if (o && ORES[o].item) count[o] = (count[o] || 0) + 1;
-  }
+  const def = BUILDINGS[type],
+    count = {};
+  for (let j = 0; j < def.size; j++)
+    for (let i = 0; i < def.size; i++) {
+      if (x + i < 0 || y + j < 0 || x + i >= game.W || y + j >= game.H) continue;
+      const o = game.ore[(y + j) * game.W + x + i];
+      if (o && ORES[o].item) count[o] = (count[o] || 0) + 1;
+    }
   const best = Object.keys(count).sort((p, q) => count[q] - count[p])[0];
-  return best ? { item: ITEMS.findIndex((d) => d && d.key === ORES[best].item), tiles: count[best], perSec: count[best] * def.rate * (1 + (game.bonus?.mining || 0)) } : null;
+  return best
+    ? {
+        item: ITEMS.findIndex((d) => d && d.key === ORES[best].item),
+        tiles: count[best],
+        perSec: count[best] * def.rate * (1 + (game.bonus?.mining || 0)),
+      }
+    : null;
 }
 
 /** True if any pylon covers the footprint. Pylon list is passed in so callers can cache it. */
@@ -340,4 +471,3 @@ export function isPowered(pylons, x, y, size) {
   }
   return false;
 }
-
