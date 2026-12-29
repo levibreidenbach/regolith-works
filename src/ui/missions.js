@@ -1,6 +1,7 @@
 // The space programme: launches, the missions window's rows, and the screens shown after big launches.
 // The renderer plays a rocket for several seconds, so every dialog here waits until it is out of sight.
 import { RECIPES, BUILDINGS, ITEMS, I, TPS } from '../data.js';
+import { EPILOGUE } from '../sim/relics.js';
 import { h, svg, keyIcon, fmt, bonusText, duration, plural } from './dom.js';
 
 const ROCKET_SECONDS = 8.5;
@@ -138,13 +139,18 @@ export class SpaceProgramme {
     if (choice === 'missions') ui.windows.show('missions');
   }
 
+  /** A last line for those who found out what happened to the people before them. */
+  epilogue() {
+    const sign = this.ui.game.relics?.find((r) => r.kind === 'sign');
+    return sign?.taken ? h('p.relic-note', EPILOGUE) : null;
+  }
   async showFinale() {
     const { ui } = this;
     await ui.dialogs.ask({
       kind: '.grand.finale',
       title: 'The colony ship is on its way',
       text: 'You landed with 200 iron plates and a few gears. Now a whole colony has left from here. That was the last mission, but the factory is yours for as long as you like.',
-      body: h('div', h('div.ship', svg('rocket', 72)), this.tally()),
+      body: h('div', h('div.ship', svg('rocket', 72)), this.epilogue(), this.tally()),
       buttons: [{ text: 'Keep building', value: 1, main: true }],
     });
   }

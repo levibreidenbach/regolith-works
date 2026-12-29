@@ -195,7 +195,9 @@ function finish(bp) {
     w = Math.max(w, it.x + sizeOf(it.k));
     h = Math.max(h, it.y + sizeOf(it.k));
   }
-  return { ...bp, w, h, builtin: true };
+  const ports = (bp.inputs || []).map(({ item, x, y, r }) => ({ item, x, y, r }));
+  if (bp.output) ports.push({ ...bp.output, out: true });
+  return { ...bp, w, h, ports, builtin: true };
 }
 
 export const STARTERS = [

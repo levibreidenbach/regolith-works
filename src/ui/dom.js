@@ -1,6 +1,6 @@
 // Small DOM helpers. Everything on screen is built with h() and updated through the set* functions,
 // which skip the write when nothing changed, so refreshing a panel several times a second stays cheap.
-import { I, F } from '../data.js';
+import { I, F, ITEMS, FLUIDS } from '../data.js';
 import { ICONS } from './icons.js';
 
 const PROPS = new Set(['value', 'checked', 'disabled', 'hidden', 'tabIndex', 'type', 'readOnly']);
@@ -115,6 +115,8 @@ export function kw(n) {
     ? (n >= 1e5 ? Math.round(n / 1000) : +(n / 1000).toFixed(1)) + ' MW'
     : Math.round(n) + ' kW';
 }
+/** Energy, from kJ. */
+export const mj = (n) => `${n >= 1e5 ? Math.round(n / 1000) : +(n / 1000).toFixed(1)} MJ`;
 export function duration(sec) {
   if (!isFinite(sec)) return null;
   if (sec < 60) return Math.max(1, Math.round(sec)) + ' s';
@@ -123,6 +125,19 @@ export function duration(sec) {
 }
 export const plural = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 export const lower = (s) => s.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+/** Item keys with no plural: "20 steel", but "20 gears". */
+const MASS =
+  /_ore$|^(coal|stone|quartz|steel|glass|wire|concrete|fuel|sulfur|plastic|fiber|rocket_fuel|orbital_data)$/;
+/** "40 iron plates", "30 stone", "1 gear". */
+export function countOf(n, key) {
+  return `${n.toLocaleString('en-US')} ${n === 1 ? lower(ITEMS[I[key]].name) : manyOf(key)}`;
+}
+export const isMass = (key) => !I[key] || MASS.test(key);
+/** "iron plates", "steel": the item in general. Fluids keep their name. */
+export function manyOf(key) {
+  const name = lower((I[key] ? ITEMS[I[key]] : FLUIDS[F[key]]).name);
+  return isMass(key) ? name : name.replace(/y$/, 'ie') + 's';
+}
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** "12 s ago", for the save note. */

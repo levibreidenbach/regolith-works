@@ -3,6 +3,7 @@ import { GOALS, ITEMS, I } from '../data.js';
 import { h, svg, fill, gameIcon, setText, setClass, setHidden, setVar, fmt, kw } from './dom.js';
 import { settings, remember } from './settings.js';
 import { Orders } from './orders.js';
+import { Storm } from './storm.js';
 import { LAST_GUIDED } from './guide.js';
 
 const SPEEDS = [0, 1, 2, 4];
@@ -12,14 +13,19 @@ const STOCK_ROOM = [
   [1430, 6],
   [1240, 3],
   [1120, 2],
-  [700, 5], // below 1120 the strip has a row of its own
+  [900, 5], // below 1120 there are no speed buttons beside it
+  [780, 4],
+  [640, 3],
 ];
+const ONE_ROW = 1120; // from this width on there is a single row
+const READOUT_WIDTH = 90; // px a storm or battery readout adds to the strip
 const PICK_EVERY = 2; // seconds between choosing what the stock strip shows
 
 export class Hud {
   constructor(ui) {
     this.ui = ui;
     this.orders = new Orders(ui);
+    this.storm = new Storm(ui);
     this.brief = this.buildBrief();
     this.stock = h('button.stock', {
       'aria-label': 'Core contents',
@@ -27,12 +33,15 @@ export class Hud {
     });
 
     this.powerText = h('span');
+    this.chargeText = h('span');
+    this.charge = h('span.charge', { hidden: true }, svg('battery', 20), this.chargeText);
     this.powerBar = h('i.bar');
     this.power = h(
       'button.chip',
       { 'aria-label': 'Power', onclick: () => ui.windows.toggle('production', { tab: 'power' }) },
       svg('bolt', 18),
       this.powerText,
+      this.charge,
       this.powerBar,
     );
     this.alertText = h('span');
@@ -83,7 +92,7 @@ export class Hud {
       this.menuBtn,
       this.brief,
       this.stock,
-      h('div.readouts', this.power, this.alert),
+      h('div.readouts', this.storm.el, this.power, this.alert),
       find,
       h('div.speed', this.speedBtns),
       this.speedOne,
@@ -108,6 +117,12 @@ export class Hud {
       svg('rocket', 18),
       'Missions',
     );
+    this.goalFix = h(
+      'button.btn',
+      { onclick: () => ui.windows.show('production', { tab: 'advice' }) },
+      svg('chart', 18),
+      'What holds it back',
+    );
     this.tips = h('button.link', { onclick: () => this.toggleTips() });
     const head = h(
       'button.goal-head',
@@ -122,12 +137,12 @@ export class Hud {
       this.goalFull,
       this.goalHint,
       this.goalReward,
-      h('div.buttons', this.goalFind, this.goalSpace, this.tips),
+      h('div.buttons', this.goalFind, this.goalFix, this.goalSpace, this.tips),
     );
     return h(
       'div.brief',
       h('section.goal', { 'aria-label': 'Goal' }, head),
-      h('div.drop', more, this.orders.el),
+      (this.drop = h('div.drop', more, this.orders.el)),
     );
   }
 
@@ -138,6 +153,7 @@ export class Hud {
     this.shown = '';
     this.chips = [];
     this.goalSig = '';
+    this.fitFor = '';
     this.at = 0;
   }
 
@@ -164,7 +180,8 @@ export class Hud {
     const goal = GOALS[game.goal];
     setClass(this.brief, 'open', settings.goalOpen);
     const space = game.techLevel[this.ui.rocketry] > 0;
-    const sig = `${game.goal},${space},${settings.guide}`;
+    const place = guide?.placeForGoal();
+    const sig = `${game.goal},${space},${settings.guide},${!!place}`;
     if (this.goalSig !== sig) {
       this.goalSig = sig;
       const reward = Object.entries(goal?.reward || {});
@@ -172,13 +189,23 @@ export class Hud {
         h('span.cost', { title: ITEMS[I[k]].name }, gameIcon(this.ui, 'item', I[k], 20), String(n));
       setText(this.goalText, goal ? goal.text : 'Every goal done');
       setText(this.goalFull, goal ? goal.text : '');
-      setText(this.goalHint, goal ? goal.hint : 'The planet is yours. Keep building.');
       fill(this.goalReward, reward.length ? 'Reward' : null, reward.map(chip));
       setHidden(this.goalReward, !reward.length);
-      setHidden(this.goalFind, !guide?.placeForGoal());
+      setHidden(this.goalFind, !place);
+      setHidden(this.goalFix, goal?.type !== 'rate');
       setHidden(this.goalSpace, !space);
       setHidden(this.tips, !goal || game.goal > LAST_GUIDED);
       setText(this.tips, settings.guide ? 'Hide pointers' : 'Show pointers');
+    }
+    setText(this.goalHint, goal ? guide?.advice || goal.hint : 'The planet is yours. Keep building.');
+    // No need to repeat the goal when the strip has room for all of it. Measured only when that can have changed.
+    const fit = `${game.goal},${settings.goalOpen},${this.ui.innerWidth}`;
+    if (this.fitFor !== fit) {
+      this.fitFor = fit;
+      this.wholeWanted = true;
+    } else if (this.wholeWanted) {
+      this.wholeWanted = false; // one refresh later, once the count beside it is filled in
+      setHidden(this.goalFull, this.goalText.scrollWidth <= this.goalText.clientWidth);
     }
     const p = goal ? game.goalProgress() : { have: 1, need: 1 };
     setText(this.goalCount, p.need > 1 ? `${fmt(Math.min(p.have, p.need))}/${fmt(p.need)}` : '');
@@ -192,6 +219,7 @@ export class Hud {
     const g = this.ui.game;
     if (now > this.pickAt) {
       this.pickAt = now + PICK_EVERY;
+      this.ui.free = null; // the strip may have grown or shrunk since
       this.pickStock(g);
     }
     for (const c of this.chips) {
@@ -205,7 +233,9 @@ export class Hud {
       for (let i = 1; i < ITEMS.length; i++) act[i] = act[i] * 0.9 + Math.abs(g.stock[i] - this.last[i]);
     }
     this.last = Float64Array.from(g.stock);
-    const w = this.ui.innerWidth;
+    // On a wide screen everything shares one row, so the storm and battery readouts take room from the stock.
+    const extra = this.ui.compact ? 0 : (this.storm.el.hidden ? 0 : 1) + (this.charge.hidden ? 0 : 1);
+    const w = Math.max(this.ui.compact ? 0 : ONE_ROW, this.ui.innerWidth - extra * READOUT_WIDTH);
     const room = this.ui.short ? (w >= 1000 ? 4 : 2) : (STOCK_ROOM.find(([min]) => w >= min) || [0, 4])[1];
     const pins = settings.pins.map((k) => I[k]).filter(Boolean);
     const rest = ITEMS.map((_, i) => i)
@@ -252,6 +282,13 @@ export class Hud {
     setText(this.powerText, low ? `${kw(p.made)} of ${kw(p.wanted)}` : kw(p.made));
     setVar(this.powerBar, '--p', (p.capacity ? Math.min(1, p.wanted / p.capacity) : 1).toFixed(2));
     setClass(this.power, 'low', low);
+
+    const full = p.storage > 0 ? p.stored / p.storage : 0;
+    setHidden(this.charge, !(p.storage > 0));
+    setText(this.chargeText, `${Math.round(full * 100)}%`);
+    setClass(this.charge, 'draining', p.flow < -0.5);
+    setVar(this.charge, '--full', full.toFixed(2));
+    this.storm.refresh();
 
     const n = this.ui.census.problems.length;
     setHidden(this.alert, !n);

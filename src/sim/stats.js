@@ -15,7 +15,7 @@ export class Stats {
       this.tens[k] = new Float64Array(NITEMS * N);
     }
     this.sec = 0;                                    // seconds elapsed; the rings are indexed by it
-    this.pw = { made: 0, wanted: 0 };
+    this.pw = { made: 0, wanted: 0 };                // kW, summed over the current ten seconds
     this.power = [];
   }
   add(kind, item, n) { this.now[kind][item] += n; }
@@ -30,7 +30,7 @@ export class Stats {
       if (tenDone) { this.tens[k][t * NITEMS + i] = this.ten[k][i]; this.ten[k][i] = 0; }
     }
     if (tenDone) {
-      this.power.push({ made: this.pw.made / (TPS * 10), wanted: this.pw.wanted / (TPS * 10) });
+      this.power.push({ made: this.pw.made / (TPS * 10), wanted: this.pw.wanted / (TPS * 10), charge: this.charge() });
       if (this.power.length > N) this.power.shift();
       this.pw.made = this.pw.wanted = 0;
     }
@@ -51,10 +51,13 @@ export class Stats {
     for (let i = N; i >= 1; i--) out.push(end - i < 0 ? 0 : this.tens[kind][((end - i) % N) * NITEMS + item] * 6);
     return out;
   }
-  powerSeries() { return Array.from({ length: N }, (_, i) => this.power[this.power.length - N + i] || { made: 0, wanted: 0 }); }
+  /** How full the batteries are, 0..1. */
+  charge() { const p = this.game.power; return p.storage > 0 ? p.stored / p.storage : 0; }
+  /** The last 60 ten-second samples, oldest first: kW made and wanted, and the batteries' charge at the end of each. */
+  powerSeries() { return Array.from({ length: N }, (_, i) => this.power[this.power.length - N + i] || { made: 0, wanted: 0, charge: 0 }); }
 
   save() {
-    const out = { sec: this.sec, pw: [this.pw.made, this.pw.wanted], power: this.power.map((p) => [p.made, p.wanted]) };
+    const out = { sec: this.sec, pw: [this.pw.made, this.pw.wanted], power: this.power.map((p) => (p.charge ? [p.made, p.wanted, +p.charge.toFixed(3)] : [p.made, p.wanted])) };
     for (const part of ['now', 'ten', 'secs', 'tens']) out[part] = KINDS.map((k) => {
       const flat = [];                               // only the non-zero cells, as index, value pairs
       this[part][k].forEach((v, i) => { if (v) flat.push(i, v); });
@@ -64,7 +67,7 @@ export class Stats {
   }
   /** `items` is how many kinds of item there were when the game was saved. */
   load(o, items = NITEMS) {
-    this.sec = o.sec; [this.pw.made, this.pw.wanted] = o.pw; this.power = o.power.map(([made, wanted]) => ({ made, wanted }));
+    this.sec = o.sec; [this.pw.made, this.pw.wanted] = o.pw; this.power = o.power.map(([made, wanted, charge = 0]) => ({ made, wanted, charge }));
     for (const part of ['now', 'ten', 'secs', 'tens']) KINDS.forEach((k, j) => { const f = o[part][j]; for (let i = 0; i < f.length; i += 2) this[part][k][Math.floor(f[i] / items) * NITEMS + f[i] % items] = f[i + 1]; });
   }
 }

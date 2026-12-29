@@ -10,6 +10,8 @@ import { audio } from './audio.js';
 const STEP = 1 / TPS;
 const TICK_BUDGET_MS = 24; // never spend longer than this per frame on simulation
 const AUTOSAVE_MS = 60_000;
+const SAVE_AFTER_BUILDING_MS = 12_000; // sooner when something was built, since a closing tab may not get to save
+const QUICK_TO_SAVE = 8000; // buildings: above this a save can cost a frame, so it keeps to the slow rhythm
 const SCENE_MS = 500;
 
 const canvas = document.getElementById('game');
@@ -44,6 +46,17 @@ const keep = async () => {
   return lastSave;
 };
 
+/** Changes when the player has built or queued something worth keeping. */
+const mark = () => `${game.version} ${game.research.queue.join()} ${game.goal}`;
+let kept = { at: performance.now(), mark: '' };
+function keepIfDue() {
+  const age = performance.now() - kept.at;
+  const built = mark() !== kept.mark && game.ents.length < QUICK_TO_SAVE;
+  if (age < (built ? SAVE_AFTER_BUILDING_MS : AUTOSAVE_MS)) return;
+  kept = { at: performance.now(), mark: mark() };
+  keep();
+}
+
 /** Everything the interface can ask of the rest of the page. */
 const actions = {
   setSpeed(s) {
@@ -77,6 +90,7 @@ const EVENT_SOUND = {
   research: 'research',
   goal: 'goal',
   order: 'order',
+  relic: 'order',
   launch: 'launch',
   mission: 'mission',
   finale: 'finale',
@@ -146,7 +160,7 @@ async function boot() {
 
   addEventListener('resize', resize);
   addEventListener('pointerdown', () => audio.unlock(), { once: true });
-  setInterval(keep, AUTOSAVE_MS);
+  setInterval(keepIfDue, 2000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) keep();
   });

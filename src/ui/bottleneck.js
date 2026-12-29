@@ -8,6 +8,7 @@ const RAW_FLUIDS = new Set(
     .map((o) => o.fluid)
     .concat('water'),
 );
+const WORTH_TELLING = 5; // items a minute into the Core
 const MIN_IDLE = 0.75; // machines, on average, before something counts as short
 const isDug = (key) => !recipeFor(key) || RAW_FLUIDS.has(key);
 
@@ -49,10 +50,11 @@ function causeOf(census, key, seen) {
 /**
  * -> [{ key, cause, held, demand, makers, more, chain, id }], worst first.
  * cause: 'none' nobody makes it, 'power' its makers lack power, 'delivery' it is made but does not get there,
- * 'capacity' its makers run flat out. held: machines waiting because of it. more: extra makers that would cover demand.
+ * 'capacity' its makers run flat out, 'core' enough is made but the Core takes it first. held: machines waiting because of it. more: extra makers that would cover demand.
+ * intoCore(key): items a minute that end up in the Core.
  * chain: the items between it and the machines that wait. id: a building to look at.
  */
-export function findBottlenecks(census) {
+export function findBottlenecks(census, intoCore = () => 0) {
   const found = new Map();
   for (const [key, s] of census.starved) {
     if (s.n < MIN_IDLE) continue;
@@ -66,8 +68,11 @@ export function findBottlenecks(census) {
     const demand = demandFor(census, c.key);
     const each = c.makers ? c.makers.perMin / c.makers.n : 0;
     const gap = demand - (c.makers?.perMin || 0);
+    const stored = intoCore(c.key);
+    if (c.cause === 'capacity' && stored > Math.max(WORTH_TELLING, gap)) c.cause = 'core';
     found.set(c.key, {
       ...c,
+      stored,
       held: s.n,
       demand,
       more: each > 0 ? Math.max(1, Math.ceil(gap / each - 0.05)) : 0,

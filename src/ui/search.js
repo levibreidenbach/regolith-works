@@ -14,7 +14,15 @@ const WINDOWS = [
   },
   { name: 'Production planner', open: 'planner', icon: 'plan', words: 'ratio calculator' },
   { name: 'Blueprints', open: 'blueprints', icon: 'library', words: 'library saved layouts' },
-  { name: 'Missions', open: 'missions', icon: 'rocket', words: 'space programme launch rocket silo' },
+  { name: 'Missions', open: 'missions', icon: 'rocket', words: 'space program launch rocket silo' },
+  { name: 'Milestones', open: 'milestones', icon: 'medal', words: 'achievements goals progress' },
+  {
+    name: 'Notes from wrecks',
+    open: 'milestones',
+    arg: { tab: 'notes' },
+    icon: 'book',
+    words: 'relics story journal salvage',
+  },
   { name: 'Map', open: 'map', icon: 'map', words: 'ore patches' },
   { name: 'Core contents', open: 'stock', icon: 'home', words: 'stock storage' },
   { name: 'Menu, saves and settings', open: 'menu', icon: 'menu', words: 'sound music volume controls keys' },
@@ -159,7 +167,7 @@ export class Search {
         name: w.name,
         icon: svg(w.icon, 26),
         note: 'Open',
-        run: () => ui.windows.toggle(w.open),
+        run: () => ui.windows.toggle(w.open, w.arg),
       }));
     }
     return out
@@ -180,7 +188,7 @@ export class Search {
         name: w.name,
         icon: svg(w.icon, 26),
         note: '',
-        run: () => this.ui.windows.toggle(w.open),
+        run: () => this.ui.windows.toggle(w.open, w.arg),
       }));
     } else this.results = this.matches(query);
     if (!this.results.length) {

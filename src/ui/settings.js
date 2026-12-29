@@ -3,7 +3,7 @@ const KEY = 'regolith.ui';
 const defaults = {
   pins: [], // items always shown in the top bar
   goalOpen: true,
-  ordersOpen: true,
+  ordersOpen: null, // null until the player folds or opens them: then open only where there is room
   guide: true, // pointers for the first goals
   status: false, // labels over buildings
   category: 'production',

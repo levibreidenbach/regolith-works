@@ -14,7 +14,7 @@ export const ACCENT = {
   drill1: '#eda93b', drill2: '#eda93b', drill3: '#eda93b', smelter1: '#d95f43', smelter2: '#d95f43',
   assembler1: '#4d8fe0', assembler2: '#4d8fe0', assembler3: '#4d8fe0', chem1: '#55b86c', chem2: '#55b86c', refinery: '#9166cf', silo: '#b9b2ae',
   pipe: '#b7b0c4', pipe_bridge: '#b7b0c4', tank: '#b7b0c4', pump: '#2f9fb0', well: '#55465f',
-  pylon: '#c98b57', substation: '#f2c53d', burner: '#f2c53d', solar: '#2f5fa8', turbine: '#f2c53d', reactor: '#e667b0', booster: '#b9d84a',
+  pylon: '#c98b57', substation: '#f2c53d', burner: '#f2c53d', solar: '#2f5fa8', turbine: '#f2c53d', reactor: '#e667b0', booster: '#b9d84a', battery_bank: '#3fae72',
 };
 const KIND_ACCENT = { belt: '#a596b0', bridge: '#a596b0', drill: '#eda93b', machine: '#4d8fe0', container: '#7f7aa3', unloader: '#7f7aa3', launcher: '#5b62c4', pipe: '#b7b0c4', pipebridge: '#b7b0c4', pump: '#2f9fb0', pylon: '#c98b57', generator: '#f2c53d', booster: '#b9d84a' };
 const CAT_ACCENT = { smelt: '#d95f43', chem: '#55b86c', refine: '#9166cf', launch: '#b9b2ae' };
@@ -144,6 +144,9 @@ export const PARTS = {
     fillC(c, 0, 0, 1.12, 'rgba(235,240,250,.16)');
     c.lineCap = 'round'; for (let i = 0; i < 3; i++) { const a = i * TAU / 3; line(c, 0, 0, Math.cos(a) * 1.04, Math.sin(a) * 1.04, 0.15, 'rgba(60,48,72,.72)'); }
     fillC(c, 0, 0, 0.15, INK2);
+  }],
+  swirl: [2.2, 1.7, (c) => { // one turn of a dust devil; soft and a little ragged
+    c.lineCap = 'round'; for (let i = 0; i < 3; i++) for (const [w, a] of [[0.34, 0.3], [0.17, 0.55]]) { c.beginPath(); for (let k = 0; k <= 20; k++) { const t = k / 20, b = i * TAU / 3 + t * 2.5, r = 0.34 + 0.44 * t; c.lineTo(Math.cos(b) * r, Math.sin(b) * r * 0.82); } c.lineWidth = w * (0.8 + i * 0.15); c.strokeStyle = `rgba(255,255,255,${a})`; c.stroke(); }
   }],
   arrowF: [0.8, 0.8, (c) => glyph(c, 'f')], arrowS: [0.8, 0.8, (c) => glyph(c, 's')], arrowO: [0.8, 0.8, (c) => glyph(c, 'o')], arrowT: [0.8, 0.8, (c) => glyph(c, 't')],
   rocket: [1.8, 3.2, (c) => rocket(c)],
@@ -331,6 +334,12 @@ const BODY = {
     for (const x of [-0.34, 0.34]) { fillC(c, x, 0.0, 0.1, '#8d5328'); fillC(c, x, -0.02, 0.085, '#f0935a'); }
     drum(c, 0, -0.03, 0.14, '#f3ece4', 0.04); fillC(c, 0, -0.03, 0.055, '#f2c53d');
   },
+  battery_bank(c) { // four cells under a clamp, and a gauge down the middle that the renderer fills
+    base(c, 2, '#5a4d68', 0.24);
+    for (const x of [-0.55, 0.55]) for (const y of [-0.5, 0.36]) { slab(c, x - 0.29, y - 0.37, 0.58, 0.78, 0.16, '#3fae72', 0.1); fillR(c, x - 0.21, y - 0.29, 0.1, 0.5, 0.05, 'rgba(255,255,255,.38)'); drum(c, x, y - 0.06, 0.13, '#f0935a', 0.04); fillC(c, x, y - 0.07, 0.055, WHITE); }
+    for (const y of [-0.5, 0.36]) { line(c, -0.42, y - 0.06, -0.2, y - 0.06, 0.07, '#f0935a'); line(c, 0.42, y - 0.06, 0.2, y - 0.06, 0.07, '#f0935a'); }
+    slab(c, -0.25, -0.88, 0.5, 1.7, 0.16, WHITE, 0.1); well(c, -0.155, -0.78, 0.31, 1.4, 0.1, INK2, 0.03);
+  },
   substation(c) {
     base(c, 2, '#f2c53d', 0.24); well(c, -0.78, -0.78, 1.56, 1.42, 0.16, '#5b4d66', 0.05);
     for (const [x, y] of [[-0.42, -0.45], [0.42, -0.45], [-0.42, 0.3], [0.42, 0.3]]) { drum(c, x, y, 0.27, '#f0935a', 0.09); c.lineWidth = 0.04; c.strokeStyle = '#b5622f'; circ(c, x, y, 0.18); c.stroke(); fillC(c, x, y, 0.09, WHITE); }
@@ -445,6 +454,7 @@ const MAP = {
   turbine(c, s) { fillC(c, 0, 0, s * 0.36, WHITE); fillC(c, 0, 0, s * 0.27, '#5b4d66'); for (let i = 0; i < 3; i++) { c.save(); c.rotate(i * TAU / 6 + 0.3); fillR(c, -s * 0.24, -s * 0.05, s * 0.48, s * 0.1, 0.05, '#ffe9a6'); c.restore(); } },
   reactor(c, s) { fillC(c, 0, 0, s * 0.36, '#6b2f5f'); fillC(c, 0, 0, s * 0.25, '#ffffff'); fillC(c, 0, 0, s * 0.15, '#ff8fd0'); },
   substation(c, s) { for (const x of [-1, 1]) for (const y of [-1, 1]) fillC(c, x * s * 0.18, y * s * 0.18, s * 0.12, '#8d4d28'); },
+  battery_bank(c, s) { fillR(c, -s * 0.17, -s * 0.27, s * 0.34, s * 0.56, 0.12, '#f0fbf2'); fillR(c, -s * 0.08, -s * 0.35, s * 0.16, s * 0.1, 0.04, '#f0fbf2'); poly(c, [[0.1, -0.36], [-0.2, 0.08], [-0.02, 0.08], [-0.08, 0.42], [0.2, -0.04], [0.03, -0.04]]); c.fillStyle = '#1f7d4e'; c.fill(); },
   booster(c, s) { fillC(c, 0, 0, s * 0.34, '#3a3042'); for (const y of [0.16, -0.1]) chevron(c, 0, y * s * 0.9, -TAU / 4, s * 0.12, '#e4f59a', s * 0.075); },
   core(c) { fillC(c, 0, 0, 1.6, '#f6fffd'); fillC(c, 0, 0, 1.25, '#2aa79d'); ngon(c, 0, 0, 0.66, 6, TAU / 12); softPoly(c, 0.2, '#ffffff'); },
 };
@@ -493,6 +503,7 @@ export function drawBuilding(c, b, port = true) {
     case 'turbine': part('rotor', 0, -0.06, 0.2); break;
     case 'reactor': part('plasma', 0, -0.04); drum(c, 0, -0.06, 1.1, WHITE, 0.02); drum(c, 0, -0.08, 0.76, '#e667b0', 0.07); fillC(c, 0, -0.08, 0.46, '#fbd3ea'); break;
     case 'tank': fillC(c, 0, -0.04, 0.66, '#2f9fb0'); break;
+    case 'battery_bank': for (let i = 0; i < 4; i++) fillR(c, -0.105, 0.36 - i * 0.265, 0.21, 0.2, 0.05, '#7fe39a'); break;
     case 'booster': part('boostFin', 0, -0.06, 0.2); fillC(c, 0, -0.06, 0.24, '#eefba8'); break;
     case 'splitter': part('arrowF', 0, -0.05); break; case 'overflow': part('arrowO', 0, -0.05); break;
     case 'sorter': c.save(); c.translate(0, -0.03); c.scale(0.38, 0.38); drawItem(c, ITEMS[14]); c.restore(); break;
@@ -610,4 +621,4 @@ export function drawCrater(c, k) {
   if (k) { fillC(c, 0.42, -0.34, 0.06, 'rgba(112,52,48,.3)'); fillC(c, -0.45, 0.26, 0.045, 'rgba(112,52,48,.3)'); }
   c.restore();
 }
-export { ITEMS, FLUIDS, BUILDINGS };
+export { ITEMS, FLUIDS, BUILDINGS, slab, drum, rr, circ, fillC, fillR, poly, softPoly, line, pit };

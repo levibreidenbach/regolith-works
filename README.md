@@ -1,6 +1,6 @@
 # Regolith Works
 
-A 2D factory game that runs in the browser. You start on a red planet with a Core, a few drills and some iron, and work up through belts, power, oil and titanium until you can launch a rocket. After that you build it all again, bigger.
+A 2D factory game that runs in the browser. You start on a red planet with a Core, a few drills and some iron, and work up through belts, power, oil and titanium until you can launch a rocket. After that come payload missions, and a colony ship that takes a much larger factory. Getting there takes hours.
 
 I'm Levi, a chemical engineering student, and I made this because I like factory games. It was built with Claude.
 
@@ -26,22 +26,28 @@ The game autosaves in the browser. To move a factory to another device, export i
 
 ## Controls
 
+The full list is in the game's menu under Controls.
+
 | Input | What it does |
 | --- | --- |
-| WASD or arrow keys | Move the camera |
+| WASD, or drag the map | Move the camera |
 | Mouse wheel | Zoom |
-| R | Rotate |
-| Q | Pick the building under the pointer |
-| E, or Shift and drag | Select an area. Then drag or arrows to move, R rotate, F flip, U upgrade, C clear items, Delete to remove |
-| X | Remove |
+| H / M | Go to the Core / open the map |
+| 1 to 9 | Choose a building. Shift+1 to 5 changes the tab |
+| R | Rotate, or swap the bend while dragging a belt |
+| Q | Pick up the building under the pointer |
+| E, or Shift and drag | Select an area. Then drag or arrows to move, R rotate, F flip, U upgrade, C clear items, Del to remove |
+| X or Del | Remove |
+| C / V | Copy a building's settings / paste them onto others |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste a blueprint |
-| T | Research |
-| P | Production |
-| Alt or Tab | Overlay |
+| / or Ctrl+F | Search buildings, items and research |
+| T / P / L | Research / statistics / planner |
+| I / B | Item guide / blueprints |
+| Alt | Labels over buildings |
 | Space | Pause |
-| One finger | Move the camera, or draw when a tool is active |
-| Two fingers | Zoom |
+| One finger | Move the map, or draw when a building is chosen |
+| Two fingers | Zoom and move |
 
 ## How the code is organised
 
@@ -49,14 +55,15 @@ The game autosaves in the browser. To move a factory to another device, export i
 - `src/sim/`: the simulation. It never touches the page, so it also runs in Node
 - `src/render/`: WebGL2 drawing and icons
 - `src/ui/`: panels, tools and input
-- `src/save.js`, `src/audio.js`: saves and synthesized sound
+- `src/save.js`: saves, in the browser or as text codes
+- `src/audio.js`, `src/music.js`: all sound. Nothing is recorded: effects are synthesized, and the music is composed while you play
 - `docs/ARCHITECTURE.md`: the rules of play and the interfaces between these parts
 
 The simulation always advances in steps of 1/30 s. Drawing happens at the screen's own rate and interpolates between steps.
 
 ## Large factories
 
-The design target is 20,000 belts and 3,000 machines at 60 fps, with a simulation step under 6 ms on a laptop. Three choices are aimed at that:
+In Node on the machine it was developed on, one simulation step takes about 0.8 ms with 33,000 belts and 3,000 machines, and 3.3 ms with 108,000 moving belts carrying 434,000 items. A step has to fit in 33 ms, so there is room to spare. `node tests/bench-sim.js` measures it on yours. Three choices do most of the work:
 
 - Items on belts are not objects. Their type and position sit in flat typed arrays indexed by building id.
 - The map is split into 32x32-tile chunks. Changing a building marks its chunk, so the renderer knows which parts need rebuilding.
@@ -78,6 +85,8 @@ Saves store positions in these tables, so add to the end and never reorder. `npm
 ```
 npm test
 ```
+
+Besides the usual unit tests there is one that throws thousands of random edits at a running factory (`tests/fuzz.test.js`), one that opens saves from version 1 (`tests/old-saves.test.js`), and a bot that plays the whole game from an empty map through the same calls the interface uses (`node tests/balance-bot.js`).
 
 ## License
 

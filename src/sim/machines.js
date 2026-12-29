@@ -18,12 +18,13 @@ export const newRt = () => ({
   next: 0, acc: 0, count: 0,     // round robin position, rate accumulator, items held
   dx: 0, dy: 0, linked: false,   // launcher target, relative to the launcher
   charge: 1, inbound: 0,
+  pole: 0, links: null,          // power: the pylon that serves this building; for pylons, the pylons linked to it
 });
 
 const PATIENCE = 20;           // seconds an aircraft waits for more cargo before leaving part full
 
 export class Machines {
-  constructor(game) { this.game = game; this.lists = {}; this.dirty = true; this.limits = new Map(); }
+  constructor(game) { this.game = game; this.lists = {}; this.dirty = true; this.limits = new Map(); this.turn = new Int32Array(NITEMS); this.served = new Int32Array(NITEMS); }
 
   rebuild() {
     this.dirty = false;
@@ -124,7 +125,12 @@ export class Machines {
     for (const e of L.machine) this.craft(e, rt[e.id]);
     for (const e of L.pump) this.pump(e, rt[e.id]);
     for (const e of L.container) this.container(e, rt[e.id]);
-    for (const e of L.unloader) this.unloader(e, rt[e.id]);
+    // Unloaders after the same item take turns, or the oldest would take every piece of a scarce one: first those that come after
+    // the last one served (in order of id), then the others.
+    const turn = this.turn, served = this.served;
+    served.set(turn);
+    for (const e of L.unloader) if (e.id > served[e.filter]) this.unloader(e, rt[e.id]);
+    for (const e of L.unloader) if (e.id <= served[e.filter]) this.unloader(e, rt[e.id]);
     this.flights();
     for (const e of L.launcher) this.launcher(e, rt[e.id]);
   }
@@ -224,12 +230,12 @@ export class Machines {
     if (rt.acc < 1 - EPS) return;
     const t = g.belts.tgt[e.id * 3];
     let from = null;
-    for (const s of rt.src) if (s.id !== t && (s === g.core ? g.stock[it] >= 1 : s.inv[it] > 0)) { from = s; break; }
+    for (const s of rt.src) if (s.id !== t && (s === g.core ? g.stock[it] >= 1 + g.ops.held[it] : s.inv[it] > 0)) { from = s; break; }
     if (!from) { rt.acc = 1; e.active = 0; e.status = STATUS.IDLE; g.belts.unwait(e.id); return; }
     // Start the item as far in as the time since it was due, so the stream is evenly spaced.
     const late = Math.min(1, Math.max(0, (rt.acc - 1) / rate));
     if (!this.put(e, it, t ? Math.floor(late * g.belts.step[t] + EPS) : 0)) { e.active = 0; e.status = STATUS.FULL; return; }
-    rt.acc = Math.max(0, rt.acc - 1);
+    rt.acc = Math.max(0, rt.acc - 1); this.turn[it] = e.id;
     if (from === g.core) { g.stock[it]--; g.loan[it]++; } else { from.inv[it]--; g.rt[from.id].count--; }
     e.active = 1; e.status = STATUS.WORKING;
   }

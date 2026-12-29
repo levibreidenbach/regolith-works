@@ -3,13 +3,14 @@
 import { BUILDINGS, RECIPES, ITEMS } from '../data.js';
 import { craftsPerMin } from './ratios.js';
 import { drillYield } from './plan.js';
-import { missingInputs, pumpPerMin } from './diagnose.js';
+import { missingInputs, pumpPerMin, deadEnd } from './diagnose.js';
 
 const SLICE = 1500;
 const PASS_GAP = 0.4; // seconds between passes
 const BLEND = 0.25; // how fast the averages follow, about 4 passes
-// Waiting for input and a full output are normal; low power shows on the power meter instead.
+// Waiting for input is normal, and so is a full output unless it leads nowhere; low power shows on the power meter instead.
 const PROBLEMS = new Set([3, 4, 6, 7, 8]);
+const FIRST_STEPS = 4; // up to this goal the guide leads the player from drill to smelter to Core, one at a time
 const IDLE = 1;
 const FULL = 2;
 const NO_POWER = 3;
@@ -78,7 +79,7 @@ export class Census {
     const def = BUILDINGS[e.type];
     next.counts[e.type]++;
     if (def.kind === 'pylon') next.pylons.push(e);
-    if (PROBLEMS.has(e.status)) {
+    if (PROBLEMS.has(e.status) || (e.status === FULL && game.goal > FIRST_STEPS && deadEnd(game, e, def))) {
       next.suspects.set(e.id, e.status);
       if (this.suspects.get(e.id) === e.status) next.problems.push(e.id); // two passes running
     }

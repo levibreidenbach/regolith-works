@@ -125,7 +125,7 @@ function bridgeRuns(cells, range, allowed) {
   }
 }
 
-function classifyBelt(game, type, path, trimEnd) {
+function classifyBelt(game, type, path, trimEnd, carryOn) {
   const cells = path.map((p) => ({ ...p, state: 'free' }));
   const bridge = tunnelFor(game, type);
   for (let i = 0; i < cells.length; i++) {
@@ -142,7 +142,7 @@ function classifyBelt(game, type, path, trimEnd) {
       const corner = i > 0 && cells[i - 1].dir !== c.dir;
       if (e.rot === c.dir) c.state = 'free';
       else if (cells.length === 1) c.state = 'free';
-      else if (i === 0) c.state = startsBranch(game, e, c.dir) ? 'branch' : 'free';
+      else if (i === 0) c.state = !carryOn && startsBranch(game, e, c.dir) ? 'branch' : 'free';
       else if (isLast && trimEnd)
         c.state = (e.rot + 2) % 4 === c.dir && cells[i - 1].reversed ? 'free' : 'drop';
       else if ((e.rot + 2) % 4 === c.dir) {
@@ -163,7 +163,9 @@ function classifyBelt(game, type, path, trimEnd) {
           i = j - 1;
         }
       }
-    } else if (JUNCTIONS.has(kind)) c.state = isLast ? 'drop' : 'keep';
+    } else if (JUNCTIONS.has(kind) && cells.length > 1) c.state = isLast ? 'drop' : 'keep';
+    else if (JUNCTIONS.has(kind))
+      c.state = 'free'; // a single belt put on a splitter takes its place
     else c.state = isLast && kind === 'bridge' ? 'drop' : 'cross';
   }
   // Skipped cells keep the state set above; bridge what is left.
@@ -184,8 +186,9 @@ const inside = (e, p) => p.x >= e.x && p.y >= e.y && p.x < e.x + e.size && p.y <
 /**
  * A belt from tile a to tile b. `axis` is the way the drag set off; the other bend is used when it avoids an obstacle.
  * Starting on a machine starts from its output, ending on a building stops at its edge.
+ * `carryOn` is true when `a` is where the last drag ended: the line then simply goes on from there, round a corner if need be.
  */
-export function planBelt(game, type, a, b, axis = 'h', rot = 0) {
+export function planBelt(game, type, a, b, axis = 'h', rot = 0, carryOn = false) {
   const from = entityAt(game, a.x, a.y),
     to = entityAt(game, b.x, b.y);
   const solid = (e) => e && !BELTISH.has(BUILDINGS[e.type].kind);
@@ -200,7 +203,7 @@ export function planBelt(game, type, a, b, axis = 'h', rot = 0) {
     if (solid(from) && from.id === game.core.id) path = path.filter((p) => !inside(from, p));
     if (solid(to) && path.length > 1) path = path.filter((p) => !inside(to, p));
     if (from && BUILDINGS[from.type].kind !== 'belt' && !solid(from) && path.length > 1) path.shift();
-    const { cells, bridge } = classifyBelt(game, type, path, true);
+    const { cells, bridge } = classifyBelt(game, type, path, true, carryOn);
     const items = [];
     let bad = 0,
       note = null;
@@ -248,6 +251,12 @@ export function planBelt(game, type, a, b, axis = 'h', rot = 0) {
   if (!first.bad || a.x === b.x || a.y === b.y) return first;
   const other = build(axis === 'h' ? 'v' : 'h');
   return other.bad < first.bad ? other : first;
+}
+
+/** A pipe tunnel end joins pipes on one side only, away from where it leads. Is `p` on that side of it? */
+function joinsTunnel(e, p) {
+  if (!e || BUILDINGS[e.type].kind !== 'pipebridge') return true;
+  return p.x === e.x - DX[e.rot] && p.y === e.y - DY[e.rot];
 }
 
 /** Pipes: like belts without direction. Existing pipes are reused, obstacles are tunnelled under. */
@@ -298,12 +307,16 @@ export function planPipe(game, type, a, b, axis = 'h') {
       bad = items.length;
       note = `Would mix ${[...fluids].map((f) => FLUIDS[f].name.toLowerCase()).join(' and ')}`;
     }
-    return { items, bad, note };
+    // Starting or ending on a tunnel end from the wrong side looks joined up, but nothing would flow.
+    const loose =
+      path.length > 0 && (!joinsTunnel(from, path[0]) || !joinsTunnel(to, path[path.length - 1])) && !bad;
+    if (loose) note = 'The tunnel end does not join on this side';
+    return { items, bad, note, loose };
   };
   const first = build(axis);
-  if (!first.bad || a.x === b.x || a.y === b.y) return first;
+  if ((!first.bad && !first.loose) || a.x === b.x || a.y === b.y) return first;
   const other = build(axis === 'h' ? 'v' : 'h');
-  return other.bad < first.bad ? other : first;
+  return other.bad < first.bad || (first.loose && !other.bad && !other.loose) ? other : first;
 }
 function touchFluid(game, p, nets, self) {
   if (self) {
@@ -343,8 +356,15 @@ export function pylonSpacing(def) {
   return Math.min(def.link, def.cover * 2 + def.size);
 }
 
-/** Pylons along an L path as far apart as they can be, stepping back when the ideal tile is taken. */
+/** Pylons from a to b, round whichever corner leaves them a free way. */
 export function planPylons(game, type, a, b, axis, rot = 0) {
+  const first = pylonLine(game, type, a, b, axis, rot);
+  if (!first.bad || a.x === b.x || a.y === b.y) return first;
+  const other = pylonLine(game, type, a, b, axis === 'h' ? 'v' : 'h', rot);
+  return other.bad < first.bad ? other : first;
+}
+/** Pylons along an L path as far apart as they can be, stepping back when the ideal tile is taken. */
+function pylonLine(game, type, a, b, axis, rot) {
   const def = BUILDINGS[type],
     gap = pylonSpacing(def);
   const path = lPath(a, b, axis);

@@ -57,6 +57,23 @@ export class Camera {
     this.cam.y = p.y - (sy - this.h / 2) / this.cam.zoom;
     this.keepInside();
   }
+  /** Glides just far enough to bring (x, y) at least `margin` px inside the part of the screen the panels leave free. */
+  bringIn(x, y, margin = 90) {
+    const p = this.toScreen(x, y);
+    const f = this.ui.freeArea();
+    const shift = (v, lo, size) => {
+      const m = Math.min(margin, size / 3);
+      return v < lo + m ? v - lo - m : v > lo + size - m ? v - lo - size + m : 0;
+    };
+    const dx = shift(p.x, f.x, f.w);
+    const dy = shift(p.y, f.y, f.h);
+    if (!dx && !dy) return;
+    const z = this.cam.zoom;
+    this.stop();
+    const to = { x: this.cam.x + dx / z, y: this.cam.y + dy / z, z };
+    if (still()) Object.assign(this.cam, { x: to.x, y: to.y });
+    else this.glide = { from: { x: this.cam.x, y: this.cam.y, z }, to, t: 0, seconds: 0.3 };
+  }
   /** Glides so that (x, y) lands in the middle of the part of the screen the panels leave free. */
   flyTo(x, y, zoom, seconds = 0.45) {
     this.stop();

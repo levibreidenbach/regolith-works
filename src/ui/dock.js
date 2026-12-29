@@ -1,7 +1,22 @@
 // The build console: category tabs, building slots, box tools, the card for what you hold, and thumb buttons on touch.
-import { BUILDINGS, ITEMS, I } from '../data.js';
-import { h, svg, fill, gameIcon, setClass, setHidden, setVar, fmt, kw, plural } from './dom.js';
+import { BUILDINGS, ITEMS, I, TECHS, GOALS } from '../data.js';
+import {
+  h,
+  svg,
+  fill,
+  gameIcon,
+  keyIcon,
+  lower,
+  setClass,
+  setHidden,
+  setVar,
+  fmt,
+  kw,
+  plural,
+  countOf,
+} from './dom.js';
 import { settings, remember } from './settings.js';
+import { knownItems, recipesFor, productOf, nameOf } from './ratios.js';
 
 export const MENUS = [
   { id: 'logistics', name: 'Belts', icon: 'belt' },
@@ -45,12 +60,14 @@ const EMPTY_NOTE = {
   fluids: 'Research fluid handling to pump and pipe liquids.',
   power: 'Research electric power to build generators and pylons.',
 };
+const FIRST_RESEARCH = GOALS.findIndex((g) => g.type === 'research'); // before this goal the dot would only distract
 const HOLD_MS = 380; // press this long on a touch screen for the card
 
 export class Dock {
   constructor(ui) {
     this.ui = ui;
     this.slotEls = [];
+    this.nudges = 0;
     this.menu = MENUS.some((m) => m.id === settings.category) ? settings.category : 'production';
     this.slots = h('div.slots');
     this.actions = h('div.slots.actions', { hidden: true, 'aria-label': 'Selection' });
@@ -232,7 +249,7 @@ export class Dock {
       return h(
         have < n ? 'li.short' : 'li',
         gameIcon(this.ui, 'item', I[k], 20),
-        h('span', `${n} ${ITEMS[I[k]].name.toLowerCase()}`),
+        h('span', countOf(n, k)),
         h('small', `${fmt(have)} in stock`),
       );
     };
@@ -252,6 +269,13 @@ export class Dock {
   }
 
   // ---------------------------------------------------------------- the tool in hand
+
+  /** Fades the card out while the mouse builds underneath it. */
+  dodge(x, y) {
+    if (this.held.hidden) return;
+    const r = (this.heldBox ||= this.held.getBoundingClientRect());
+    setClass(this.held, 'dodge', x > r.left - 8 && x < r.right + 8 && y > r.top - 8 && y < r.bottom + 8);
+  }
 
   /** Call when the tool changes. */
   sync() {
@@ -275,6 +299,7 @@ export class Dock {
     setClass(this.held, 'selecting', group && !inDock);
     setHidden(this.held, !t);
     this.heldCost = null;
+    this.heldBox = null;
     if (t) this.fillHeld(t);
   }
   syncTray(kind) {
@@ -313,6 +338,7 @@ export class Dock {
           twoFingers ? h('p', 'Two fingers move the map') : null,
         ),
         keys,
+        this.setupRow(def, t),
       );
       this.refreshHeld();
     } else if (t.kind === 'paste') {
@@ -335,6 +361,55 @@ export class Dock {
       const d = TOOLS.find((x) => x.kind === t.kind) || link;
       fill(this.held, h('div.held-main', h('strong', d.name), h('p', d.desc)), keys);
     }
+  }
+
+  /** Choose what a machine makes, or which item a sorter works on, before it is even placed. Null if there is no choice. */
+  setupRow(def, tool) {
+    const { ui } = this;
+    const choices = this.setupChoices(def);
+    if (!choices.length) return null;
+    const pick = ({ cfg, name, icon }) => {
+      const now = tool.cfg || {};
+      const on = now.recipe === cfg.recipe && now.filter === cfg.filter;
+      const press = () => {
+        tool.cfg = on ? undefined : cfg;
+        ui.sound('click');
+        ui.tools.key = '';
+        ui.tools.refresh();
+        this.sync();
+      };
+      const attrs = { title: name, 'aria-label': name, 'aria-pressed': String(on), onclick: press };
+      return h('button.set' + (on ? '.on' : ''), attrs, icon());
+    };
+    const chosen = choices.find(
+      ({ cfg }) => tool.cfg && cfg.recipe === tool.cfg.recipe && cfg.filter === tool.cfg.filter,
+    );
+    const title = def.kind === 'machine' ? 'Makes' : def.kind === 'sorter' ? 'Goes straight on' : 'Pulls out';
+    const free = def.cat === 'smelt' ? 'whatever arrives' : 'nothing yet';
+    return h(
+      'div.setup',
+      h('p', `${title}: `, h('b', chosen ? lower(chosen.name) : free)),
+      h('div.setup-row', choices.map(pick)),
+    );
+  }
+  setupChoices(def) {
+    const { ui } = this;
+    const { game } = ui;
+    if (def.kind === 'sorter' || def.kind === 'unloader') {
+      const choice = (it) => ({
+        cfg: { filter: it.id },
+        name: it.name,
+        icon: () => gameIcon(ui, 'item', it.id, 28),
+      });
+      return knownItems(game).map(choice);
+    }
+    if (def.kind !== 'machine') return [];
+    const list = recipesFor(game, def).map((r) => {
+      const key = productOf(r);
+      return { cfg: { recipe: r.key }, name: nameOf(key), icon: () => keyIcon(ui, key, 28) };
+    });
+    // Smelters work it out by themselves until there is steel, which has to be asked for.
+    return def.cat === 'smelt' && !list.some((c) => c.cfg.recipe === 'steel') ? [] : list;
   }
 
   fillSelection(sel, keys) {
@@ -379,6 +454,18 @@ export class Dock {
 
   // ---------------------------------------------------------------- five times a second
 
+  /** A dot on Research while nothing is being researched and the Core could pay for something. */
+  nudgeResearch(game) {
+    if (this.nudges++ % 10) return; // looking through the tree every 2 s is enough
+    const payable = (t) => {
+      if (game.techState(t.id) !== 'available') return false;
+      const cost = game.techCost(t.id);
+      return Object.keys(cost).every((id) => game.stock[id] >= cost[id]);
+    };
+    const quiet = this.ui.sandbox || game.goal < FIRST_RESEARCH || game.research.queue.length;
+    setClass(this.researchBtn, 'idle', !quiet && TECHS.some(payable));
+  }
+
   refreshHeld() {
     const d = this.ui.tools?.def;
     if (!d || !this.heldCost) return;
@@ -400,6 +487,6 @@ export class Dock {
     this.refreshHeld();
     this.t.undo.disabled = !history.past.length;
     setVar(this.researchBtn.lastChild, '--p', this.ui.researchProgress().toFixed(2));
-    setClass(this.researchBtn, 'idle', !game.research.queue.length);
+    this.nudgeResearch(game);
   }
 }

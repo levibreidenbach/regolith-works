@@ -1,6 +1,21 @@
 // Statistics: what holds the factory back, what is made and used, and power.
-import { ITEMS, BUILDINGS, I } from '../../data.js';
-import { h, svg, fill, gameIcon, keyIcon, setText, rate, kw, lower, plural } from '../dom.js';
+import { ITEMS, BUILDINGS, B, I } from '../../data.js';
+import {
+  h,
+  svg,
+  fill,
+  gameIcon,
+  keyIcon,
+  setText,
+  rate,
+  kw,
+  mj,
+  duration,
+  lower,
+  plural,
+  manyOf,
+  isMass,
+} from '../dom.js';
 import { findBottlenecks, researchWaits, demandFor } from '../bottleneck.js';
 import { recipeFor, bestMachine, nameOf } from '../ratios.js';
 import { weakestNetwork } from '../diagnose.js';
@@ -48,12 +63,12 @@ export const productionWindow = {
 /** One sentence on why, and one on what to do. */
 function adviceText(ui, b) {
   const name = nameOf(b.key);
-  const wait = `${plural(Math.max(1, Math.round(b.held)), 'machine')} ${Math.round(b.held) > 1 ? 'wait' : 'waits'} for ${b.chain.length ? lower(nameOf(b.chain[0])) : 'it'}.`;
+  const wait = `${plural(Math.max(1, Math.round(b.held)), 'machine')} ${Math.round(b.held) > 1 ? 'wait' : 'waits'} for ${b.chain.length ? manyOf(b.chain[0]) : manyOf(b.key)}.`;
   const via =
     b.chain.length > 1
-      ? ` It goes into ${b.chain
+      ? ` ${name}${isMass(b.key) ? ' goes' : 's go'} into ${b.chain
           .slice(1)
-          .map((k) => lower(nameOf(k)))
+          .map((k) => manyOf(k))
           .join(', then ')}.`
       : '';
   const recipe = recipeFor(b.key);
@@ -62,7 +77,7 @@ function adviceText(ui, b) {
     const how = recipe
       ? `Build ${def.name === 'Assembler' ? 'an' : 'a'} ${lower(def.name)} for it.`
       : 'Put drills or pumps on some.';
-    return [`Nothing makes ${lower(name)}`, `${wait}${via} ${how}`];
+    return [`Nothing makes ${manyOf(b.key)}`, `${wait}${via} ${how}`];
   }
   if (b.cause === 'power')
     return [`${name} is slowed by low power`, `${wait}${via} The machines that make it lack power.`];
@@ -72,16 +87,19 @@ function adviceText(ui, b) {
       `${wait}${via} It is made, but its makers are blocked. Look for a full or missing belt between them.`,
     ];
   }
+  if (b.cause === 'core') {
+    const back = ui.game.unlocked.has(B.unloader) ? ', or take some back out of it with an unloader' : '';
+    return [
+      isMass(b.key)
+        ? `Too much ${manyOf(b.key)} goes into the Core`
+        : `Too many ${manyOf(b.key)} go into the Core`,
+      `${wait}${via} The Core gets ${rate(b.stored)} a minute, and your machines want ${rate(b.demand)}. Lead more past the Core${back}.`,
+    ];
+  }
   const now = `${rate(b.makers.perMin)} a minute at full speed, and ${rate(b.demand)} is wanted.`;
-  const what = recipe
-    ? 'machines like the ones you have'
-    : BUILDINGS[ui.game.ents[b.id]?.type]?.kind === 'drill'
-      ? 'drills like the ones you have'
-      : 'pumps';
-  return [
-    `Not enough ${lower(name)}`,
-    `${wait}${via} You make ${now} ${plural(b.more, 'more', 'more')} ${what} would cover it.`,
-  ];
+  const maker = recipe ? 'machine' : BUILDINGS[ui.game.ents[b.id]?.type]?.kind === 'drill' ? 'drill' : 'pump';
+  const more = `${b.more} more ${maker}${b.more === 1 ? '' : 's'} like the ones you have would cover it.`;
+  return [`Not enough ${manyOf(b.key)}`, `${wait}${via} You make ${now} ${more}`];
 }
 
 /** A card about the network that is shortest of power, or null if none is. */
@@ -124,7 +142,12 @@ function adviceView(ui) {
       h('div', h('h3', title), h('p', text)),
       h(
         'div.buttons',
-        h('button.btn', { onclick: show(b.cause === 'none' ? b.waiting : b.id) }, svg('target', 18), 'Show'),
+        h(
+          'button.btn',
+          { onclick: show(b.cause === 'none' || b.cause === 'core' ? b.waiting : b.id) },
+          svg('target', 18),
+          'Show',
+        ),
         h(
           'button.btn',
           { onclick: () => ui.windows.show('planner', { key: b.key, rate: Math.ceil(b.demand) || 60 }) },
@@ -140,7 +163,7 @@ function adviceView(ui) {
       gameIcon(ui, 'item', w.id, 40),
       h(
         'div',
-        h('h3', `Research waits for ${lower(ITEMS[w.id].name)}s`),
+        h('h3', `Research waits for ${manyOf(ITEMS[w.id].key)}`),
         h(
           'p',
           w.perMin ? `${rate(w.perMin)} a minute reach the Core.` : 'None reach the Core at the moment.',
@@ -158,11 +181,19 @@ function adviceView(ui) {
     );
   const refresh = () => {
     const { census, game } = ui;
-    const list = findBottlenecks(census).slice(0, ADVICE_SHOWN);
+    const intoCore = (key) => (I[key] ? game.stats.rate(I[key], 'core') : 0);
+    const list = findBottlenecks(census, intoCore).slice(0, ADVICE_SHOWN);
     const waits = researchWaits(game);
     const dark = powerAdvice(ui);
     const now = JSON.stringify([
-      list.map((b) => [b.key, b.cause, b.more, Math.round(b.held), b.chain.length]),
+      list.map((b) => [
+        b.key,
+        b.cause,
+        b.more,
+        Math.round(b.held),
+        b.chain.length,
+        Math.round(b.stored / 10),
+      ]),
       waits.map((w) => [w.id, Math.round(w.perMin / 5)]),
       dark?.text,
     ]);
@@ -272,12 +303,36 @@ function powerView(ui) {
   const graph = h('div');
   const text = h('p');
   const trouble = h('div');
+  const charge = h('div.pane');
   const table = h('div.table');
+  /** What the batteries hold and how long that lasts, with a chart of their own, since charge is not power. */
+  const showCharge = (series) => {
+    const { stored, storage, flow } = g.power;
+    if (!(storage > 0)) {
+      fill(charge);
+      return;
+    }
+    const left = duration(flow < 0 ? stored / -flow : (storage - stored) / flow);
+    const trend =
+      flow < -0.5 ? `, empty in ${left} at this rate` : flow > 0.5 ? `, full in ${left} at this rate` : '';
+    const percent = (v) => `${Math.round(v * 100)}%`;
+    fill(
+      charge,
+      h('p', `Batteries hold ${mj(stored)} of ${mj(storage)}${trend}.`),
+      chart([series.map((v) => v.charge || 0)], ['Battery charge'], percent, 1),
+    );
+  };
   const refresh = () => {
     const p = [...g.stats.powerSeries()];
     fill(graph, chart([p.map((v) => v.made), p.map((v) => v.wanted)], ['Made', 'Wanted'], kw));
     const { made, wanted, capacity } = g.power;
+    showCharge(p);
     if (!capacity && !wanted) setText(text, 'No generators yet.');
+    else if (wanted > capacity && made >= wanted * 0.995)
+      setText(
+        text,
+        `Generators can give ${kw(capacity)} and ${kw(wanted)} is wanted. Batteries cover the rest.`,
+      );
     else if (wanted > capacity)
       setText(
         text,
@@ -302,5 +357,5 @@ function powerView(ui) {
       );
     fill(table, rows.map(row));
   };
-  return { el: h('div.pane', text, trouble, graph, h('p.dim', 'At full speed:'), table), refresh };
+  return { el: h('div.pane', text, trouble, graph, charge, h('p.dim', 'At full speed:'), table), refresh };
 }

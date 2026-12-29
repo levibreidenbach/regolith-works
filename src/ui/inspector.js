@@ -14,8 +14,9 @@ import {
   rate,
   kw,
   bonusText,
+  mj,
 } from './dom.js';
-import { nameOf, productOf, beltPerMin } from './ratios.js';
+import { nameOf, productOf, beltPerMin, knownItems } from './ratios.js';
 import { Watch, verdict, ratesOf, beltState } from './diagnose.js';
 import { settingsOf } from './clipboard.js';
 import { MISSIONS, missionDone } from './missions.js';
@@ -25,7 +26,6 @@ const BELTISH = new Set(['belt', 'bridge', 'splitter', 'sorter', 'overflow']);
 const MAX_ROUTES = 8;
 const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
 const compass = (dx, dy) => COMPASS[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
-const BASIC_ITEMS = 6; // the ores, always offered in the item list
 
 export class Inspector {
   constructor(ui) {
@@ -57,6 +57,7 @@ export class Inspector {
       this.ui.windows.toggle('stock');
       return;
     }
+    this.ui.relics.close();
     this.id = id;
     this.ref = e;
     this.type = e.type;
@@ -75,16 +76,9 @@ export class Inspector {
     this.ui.tools.refresh();
     this.ui.onWindow();
   }
+  /** The panel may have opened right over the building. */
   bringIntoView(e) {
-    const { camera } = this.ui;
-    const x = e.x + e.size / 2;
-    const y = e.y + e.size / 2;
-    const p = camera.toScreen(x, y);
-    const f = this.ui.freeArea();
-    const margin = 30;
-    const seen =
-      p.x > f.x + margin && p.x < f.x + f.w - margin && p.y > f.y + margin && p.y < f.y + f.h - margin;
-    if (!seen) camera.flyTo(x, y);
+    this.ui.camera.bringIn(e.x + e.size / 2, e.y + e.size / 2, 50);
   }
 
   config(cfg) {
@@ -135,7 +129,12 @@ export class Inspector {
       h('header', h('span.face.small', gameIcon(ui, 'building', d.id, 30)), h('h2', d.name), close),
       h(
         'div.ins-body',
-        h('div.status', this.state, this.help, d.cat || d.kind === 'drill' ? this.bar : null),
+        h(
+          'div.status',
+          this.state,
+          this.help,
+          d.cat || d.kind === 'drill' || d.kind === 'battery' ? this.bar : null,
+        ),
         parts,
         this.info,
         this.contents,
@@ -254,12 +253,6 @@ export class Inspector {
 
   filterPart(e, d) {
     const { ui } = this;
-    const g = ui.game;
-    const known = (it) =>
-      it.id <= BASIC_ITEMS ||
-      g.delivered[it.id] > 0 ||
-      g.stock[it.id] > 0 ||
-      RECIPES.some((r) => r.out[it.key] && g.recipesUnlocked.has(r.id));
     const pick = (it) => {
       const on = e.filter === it.id;
       return h(
@@ -270,11 +263,16 @@ export class Inspector {
       );
     };
     const title = d.kind === 'sorter' ? 'Goes straight on' : 'Item to pull out';
-    return [h('h3', title), h('div.grid', ITEMS.filter((it) => it && known(it)).map(pick))];
+    return [h('h3', title), h('div.grid', knownItems(ui.game).map(pick))];
   }
   targetPart(e) {
     const aim = () => this.ui.tools.select({ kind: 'link', id: e.id });
-    const pick = h('button.btn', { onclick: aim }, svg('target', 18), e.link ? 'Change target' : 'Choose a target');
+    const pick = h(
+      'button.btn',
+      { onclick: aim },
+      svg('target', 18),
+      e.link ? 'Change target' : 'Choose a target',
+    );
     return BUILDINGS[e.type].flies ? h('div.routes', pick, this.routes(e)) : pick;
   }
   /** Airfields can be far apart, so offer the others as a list too, nearest first. */
@@ -289,14 +287,16 @@ export class Inspector {
       this.show(e.id);
     };
     const name = (o) => `${Math.round(far(o))} tiles ${compass(o.x - e.x, o.y - e.y)}`;
-    return others.slice(0, MAX_ROUTES).map((o) =>
-      h(
-        `button.btn.slim${o.id === e.link ? '.on' : ''}`,
-        { onclick: () => fly(o), 'aria-pressed': String(o.id === e.link) },
-        svg('plane', 16),
-        name(o),
-      ),
-    );
+    return others
+      .slice(0, MAX_ROUTES)
+      .map((o) =>
+        h(
+          `button.btn.slim${o.id === e.link ? '.on' : ''}`,
+          { onclick: () => fly(o), 'aria-pressed': String(o.id === e.link) },
+          svg('plane', 16),
+          name(o),
+        ),
+      );
   }
   settingsPart(e) {
     const { clipboard, game } = this.ui;
@@ -363,7 +363,8 @@ export class Inspector {
       const max = d.gen * (1 + (g.bonus.power || 0));
       out.push(`Making ${kw(max * e.active)} of ${kw(max)}`);
     }
-    if (d.kind === 'pylon' || d.power) {
+    if (d.kind === 'battery') out.push(`Holds ${mj(d.store * e.progress)} of ${mj(d.store)}`);
+    if (d.kind === 'pylon' || d.kind === 'battery' || d.power) {
       const p = g.powerNets.get(e.pnet);
       if (d.power) out.push(`Uses ${kw(d.power * (1 + 1.4 * (e.boost || 0)))} at full speed`);
       if (p) out.push(`The network makes ${kw(p.made)} and wants ${kw(p.wanted)}`);

@@ -12,7 +12,7 @@ const HAS_OUT = new Set(['drill', 'machine', 'launcher']);
 const GHOST_EVERY = 5, GHOSTS_PER_PASS = 200;
 
 export class Ops {
-  constructor(game) { this.game = game; this.free = []; this.ghostTiles = new Map(); this.launchersDirty = false; this.annexDirty = false; }
+  constructor(game) { this.game = game; this.free = []; this.ghostTiles = new Map(); this.launchersDirty = false; this.annexDirty = false; this.held = new Float64Array(NITEMS); this.holding = 0; }
 
   // ------------------------------------------------------------------ rules
 
@@ -140,7 +140,7 @@ export class Ops {
     g.belts.grow(id + 1); g.belts.reset(id);
     for (let j = 0; j < e.size; j++) g.grid.fill(id, (y + j) * g.W + x, (y + j) * g.W + x + e.size);
     g.typeCount[type]++;
-    this.announce(e);
+    this.announce(e); g.pow.add(e);
     return e;
   }
   announce(e) {
@@ -149,7 +149,6 @@ export class Ops {
     if (k === 'annex') this.annexDirty = true;
     if (k === 'booster') this.game.boosters.dirty = true;
     this.game.machines.dirty = true;
-    if (k === 'pylon' || k === 'generator' || BUILDINGS[e.type].power) this.game.pow.dirty = true;
   }
   /** Lowest free id, so ids stay dense and do not depend on how the world was built up. */
   takeId() {
@@ -175,7 +174,7 @@ export class Ops {
       return false;
     });
     this.pay(e.type, 1);
-    this.announce(e);
+    this.announce(e); g.pow.drop(e);
     for (let j = 0; j < e.size; j++) g.grid.fill(0, (e.y + j) * g.W + e.x, (e.y + j) * g.W + e.x + e.size);
     g.typeCount[e.type]--;
     g.ents[e.id] = null; g.rt[e.id] = null;
@@ -198,7 +197,7 @@ export class Ops {
     const g = this.game, was = BUILDINGS[e.type], def = BUILDINGS[type];
     const partner = def.kind === 'bridge' && was.kind === 'bridge' && e.rot === rot ? g.ents[e.link] : null;
     const keepLink = partner && Math.abs(partner.x - e.x) + Math.abs(partner.y - e.y) <= Math.min(def.range, BUILDINGS[partner.type].range);
-    const turned = e.rot !== rot;
+    const turned = e.rot !== rot, on = g.pow.listFor(e);
     g.belts.unwait(e.id);
     if (!keepLink) this.detach(e);
     if (turned) g.belts.from.fill(0, e.id * 4, e.id * 4 + 4);
@@ -207,6 +206,7 @@ export class Ops {
     if (def.kind !== was.kind) { e.filter = 0; e.status = STATUS.WORKING; }
     if (keepLink) g.belts.step[e.id] = stepOf(def); else this.attach(e, cfg);
     this.announce(e);
+    if (g.pow.listFor(e) !== on) { g.pow.drop(e, on); g.pow.add(e); }
     this.touch(e);
     g.changed(e);
   }
@@ -234,7 +234,8 @@ export class Ops {
     g.fluids.flush();
     if (this.launchersDirty) { this.launchersDirty = false; g.machines.relinkLaunchers(); }
     if (this.annexDirty) this.linkAnnexes();
-    if (g.pow.dirty) g.pow.rebuild();
+    g.pow.settle();
+    this.hold();
   }
   /** Annexes work as part of the Core while a chain of them touches it. */
   linkAnnexes() {
@@ -348,6 +349,7 @@ export class Ops {
     g.machines.tune(e);
     if (cfg) this.configure(e, cfg);
     g.changed(e);
+    if (g.wrecks.hidden) g.wrecks.look(x, y, e.size);
     g.emit({ t: 'built', id: e.id, x, y });
   }
 
@@ -420,10 +422,23 @@ export class Ops {
     if (!this.ghostTiles.size) return;
     for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { const k = this.ghostTiles.get((y + j) * this.game.W + x + i); if (k !== undefined) this.dropGhost(k); }
   }
+  /** Unloaders leave in the Core what the oldest queued building needs, or machines fed from the Core would starve it for ever. */
+  hold() {
+    const g = this.game;
+    if (this.holding) { this.held.fill(0); this.holding = 0; }
+    for (const [key, q] of g.ghosts) {
+      const old = g.ents[g.grid[key]];
+      for (const [i, n] of COSTS[q.type]) this.held[i] += n;
+      if (old) for (const [i, n] of COSTS[old.type]) this.held[i] = Math.max(0, this.held[i] - n);
+      this.holding = 1;
+      break;
+    }
+  }
   /** Build what can be paid for, oldest first. What an older ghost is waiting for is kept back from younger ones. */
   buildGhosts() {
     const g = this.game;
-    if (!g.ghosts.size || g.tickCount % GHOST_EVERY) return;
+    if (!g.ghosts.size) { if (this.holding) this.hold(); return; }
+    if (g.tickCount % GHOST_EVERY) return;
     const budget = Float64Array.from(g.stock), poor = new Set();
     let built = 0;
     for (const [key, q] of g.ghosts) {
@@ -441,6 +456,6 @@ export class Ops {
       for (const [i, n] of COSTS[q.type]) budget[i] -= n;
       if (++built >= GHOSTS_PER_PASS) break;
     }
-    if (built) this.settle();
+    if (built) this.settle(); else this.hold();
   }
 }

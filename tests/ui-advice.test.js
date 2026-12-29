@@ -110,3 +110,25 @@ test('the plan tree adds up to the totals', () => {
   assert.equal(sum.copper_plate, 180);
   assert.ok(Math.abs(p.steps[0].belts - 120 / 1800) < 1e-9);
 });
+
+test('items that the Core swallows are told apart from items that nobody makes', () => {
+  const g = chain(1);
+  const census = new Census();
+  watch(g, null, census);
+  const [short] = findBottlenecks(census);
+  assert.equal(short.cause, 'capacity');
+  const [away] = findBottlenecks(census, (key) => (key === short.key ? 1000 : 0));
+  assert.deepEqual([away.key, away.cause, away.stored], [short.key, 'core', 1000]);
+});
+test('a drill that points at nothing counts as a problem once the first goals are done', () => {
+  const g = plain(sandbox((w, paint) => paint(w.ore, X, Y, 4, 4, 1)));
+  build(g, place('drill1', X, Y, 0));
+  const look = (goal) => {
+    g.goal = goal;
+    const census = new Census();
+    watch(g, null, census);
+    return census.problems;
+  };
+  assert.deepEqual(look(0), []);
+  assert.deepEqual(look(6), [at(g, X, Y).id]);
+});

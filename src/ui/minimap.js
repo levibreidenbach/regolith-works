@@ -16,6 +16,7 @@ const COLOR = BUILDINGS.map((b) =>
   rgb(b.kind === 'core' ? '#37c9bd' : DARK.has(b.kind) ? '#3a3042' : '#fbf4ec'),
 );
 const ROWS = 16;
+const MARK_REACH = 14; // px within which a tap counts as meant for a mark
 
 export class WorldMap {
   constructor(ui) {
@@ -88,6 +89,7 @@ export class WorldMap {
     c.fillStyle = '#1f1825';
     c.fillRect(0, 0, s, s);
     c.drawImage(this.canvas, -v.x * k, -v.y * k, this.canvas.width * k, this.canvas.height * k);
+    ui.relics.drawMarks(c, v, s, { edge: canvas === this.small });
     c.lineWidth = 3;
     c.strokeStyle = '#fff';
     c.strokeRect((ui.cam.x - v.x) * k - w / 2, (ui.cam.y - v.y) * k - hh / 2, w, hh);
@@ -103,6 +105,18 @@ export class WorldMap {
       this.ui.camera.keepInside();
     };
     canvas.addEventListener('pointerdown', (e) => {
+      const r = canvas.getBoundingClientRect();
+      const v = view();
+      const perPx = v.size / r.width;
+      const mark = this.ui.relics.markAt(
+        v.x + (e.clientX - r.left) * perPx,
+        v.y + (e.clientY - r.top) * perPx,
+        MARK_REACH * perPx,
+      );
+      if (mark) {
+        this.ui.relics.visit(mark.id);
+        return;
+      }
       canvas.setPointerCapture(e.pointerId);
       this.held = true;
       go(e);
@@ -150,7 +164,10 @@ export const mapWindow = {
           ),
         ),
       ),
-      h('p.dim', 'Tap the map to go there, or a material to find the patch nearest the Core.'),
+      h(
+        'p.dim',
+        'Tap the map to go there, or a material to find the patch nearest the Core. Yellow diamonds are wrecks you have not opened.',
+      ),
     );
     return () => ui.map.draw(canvas, all());
   },

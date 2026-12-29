@@ -17,6 +17,22 @@ export const usedIn = (key) => RECIPES.filter((r) => r.in[key] || r.fin[key]);
 export const productOf = (r) => Object.keys(r.out)[0] || Object.keys(r.fout)[0] || null;
 export const nameOf = (key) => (I[key] ? ITEMS[I[key]].name : FLUIDS[F[key]].name);
 
+/** Items the player can have met: in the Core, or part of a recipe that is unlocked. */
+export function knownItems(game) {
+  const known = new Set();
+  for (const r of RECIPES) {
+    if (!game.recipesUnlocked.has(r.id)) continue;
+    for (const k in r.in) known.add(k);
+    for (const k in r.out) known.add(k);
+  }
+  return ITEMS.filter(
+    (it) => it && (known.has(it.key) || game.stock[it.id] > 0 || game.delivered[it.id] > 0),
+  );
+}
+/** Recipes a kind of machine can be set to at the moment. Launches are chosen at the silo. */
+export const recipesFor = (game, def) =>
+  RECIPES.filter((r) => r.cat === def.cat && r.cat !== 'launch' && game.recipesUnlocked.has(r.id));
+
 const best = (game, list) => list.filter((b) => game.unlocked.has(b.id)).pop() || list[0];
 
 /** Best unlocked machine for a recipe category, or the most basic one if none is unlocked yet. */

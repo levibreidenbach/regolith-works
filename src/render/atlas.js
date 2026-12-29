@@ -1,6 +1,7 @@
 // Sprite atlas: draws everything in art.js once at boot into one padded, mipmapped texture, and serves UI icons.
 import { ITEMS, FLUIDS, BUILDINGS } from '../data.js';
 import * as art from './art.js';
+import { RELIC_DRAWINGS, RELIC_SIZE, drawRelic } from './relic-art.js';
 
 const PAD = 14; // enough for mip level 4 at the density used
 
@@ -22,6 +23,8 @@ export function buildAtlas(S, maxSize) {
   add('badge:low', 1, 1, (c) => art.drawBadge(c, 'power', '#e8973a'), 0.5);
   for (let k = 0; k < art.NUGGETS; k++) { add('nugget:' + k, 1, 1, (c) => art.drawNugget(c, k, false), 0.5); add('shard:' + k, 1, 1, (c) => art.drawNugget(c, k, true), 0.5); }
   for (let k = 0; k < 2; k++) add('crater:' + k, 1, 1, (c) => art.drawCrater(c, k), 1);
+
+  for (const k of RELIC_DRAWINGS) add('relic:' + k, RELIC_SIZE, RELIC_SIZE, (c) => drawRelic(c, k), k.endsWith('taken') ? 0.45 : 0.65);
 
   // shelf packing, tallest first
   jobs.sort((a, b) => b.ph - a.ph || b.pw - a.pw);
@@ -52,6 +55,7 @@ export function icon(kind, id, px, dpr = globalThis.devicePixelRatio || 1) {
     src = document.createElement('canvas'); src.width = src.height = n;
     const c = src.getContext('2d'); c.translate(n / 2, n / 2);
     if (kind === 'building') { const b = BUILDINGS[id]; if (b) { const k = b.kind === 'belt' || b.kind === 'bridge' || b.kind === 'pipe' && b.size === 1 ? 1.06 : b.size === 1 ? 0.94 : b.size * 1.0; c.scale(n / k, n / k); art.drawBuilding(c, b); } }
+    else if (kind === 'relic') { c.scale(n / 4.8, n / 4.8); drawRelic(c, id); }
     else { const d = (kind === 'fluid' ? FLUIDS : ITEMS)[id]; if (d) { c.scale(n * 1.04, n * 1.04); (kind === 'fluid' ? art.drawFluid : art.drawItem)(c, d); } }
     icons.set(key, src);
   }

@@ -3,6 +3,7 @@ import { BUILDINGS, RECIPES, ITEMS, ORES, TERRAIN, I } from '../data.js';
 import { h, fill, gameIcon, keyIcon, setHidden, lower, fmt } from './dom.js';
 import { explain } from './diagnose.js';
 import { productOf, nameOf } from './ratios.js';
+import { relicAt } from './relics.js';
 
 const DELAY = 0.4; // seconds the pointer has to rest
 const REFRESH = 0.25;
@@ -32,6 +33,9 @@ export class Tooltip {
     const q = g.ghosts.size ? this.ghostAt(x, y) : null;
     if (q) return { key: `q${q.x},${q.y}`, draw: () => this.queued(q) };
     if (ui.cam.zoom < 10) return null;
+    const relic = relicAt(g, p.x, p.y);
+    if (relic && relic.id !== ui.relics.id)
+      return { key: `r${relic.id}${relic.found}`, draw: () => this.relic(relic) };
     if (g.ore[at]) return { key: 'o' + g.ore[at], draw: () => this.ground(ORES[g.ore[at]]) };
     if (g.terrain[at] === TERRAIN.WATER)
       return { key: 'w', draw: () => [h('strong', 'Lake'), h('p', 'Brine pumps go on the shore.')] };
@@ -74,6 +78,14 @@ export class Tooltip {
       h('strong', `${d.name}, queued`),
       short.length ? h('p', 'Waiting for') : h('p', 'Next in line'),
       short.length ? h('div.costs', short.map(line)) : null,
+    ];
+  }
+  relic(r) {
+    if (!r.found) return [h('strong', 'Something in the sand'), h('p', 'Click for a closer look.')];
+    const { name } = this.ui.game.relicInfo(r.id);
+    return [
+      h('strong', name),
+      h('p', r.taken ? 'Opened. Click to read its note again.' : 'Click to open it.'),
     ];
   }
   ground(o) {

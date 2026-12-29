@@ -25,8 +25,11 @@ export class Orders {
     this.el = h('section.orders', { hidden: true, 'aria-label': 'Orders' }, head, this.list);
   }
 
+  get isOpen() {
+    return settings.ordersOpen ?? !this.ui.compact;
+  }
   toggle() {
-    remember({ ordersOpen: !settings.ordersOpen });
+    remember({ ordersOpen: !this.isOpen });
     this.refresh();
   }
 
@@ -65,7 +68,7 @@ export class Orders {
     const orders = game.orders || [];
     setHidden(this.el, !orders.length);
     if (!orders.length) return;
-    setClass(this.el, 'open', settings.ordersOpen);
+    setClass(this.el, 'open', this.isOpen);
     setText(this.done, game.ordersDone ? `${game.ordersDone} filled` : '');
     const sig = orders.map((o) => `${o.item},${o.n},${o.stat}`).join('|');
     if (sig !== this.sig) {

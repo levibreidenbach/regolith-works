@@ -7,9 +7,10 @@ import { buildAtlas, icon } from './atlas.js';
 import { BELT_TINT, toRGB, mix } from './art.js';
 import { beltPoint, P } from './beltpath.js';
 import * as sh from './shaders.js';
-import { Particles, SMOKE, SPARK, DUST, RING, WIND } from './particles.js';
+import { Particles, SMOKE, SPARK, DUST, RING } from './particles.js';
 import { Launches } from './launch.js';
 import { aircraftAt, tripTicks } from './aircraft.js';
+import { Sky } from './weather.js';
 import { CS, Writer, WORDS, OLD, WHITE_PX, rgba, typeInfo, buildChunk, pipeMask, worldFields, noiseTexture } from './chunks.js';
 
 const ST = { WORKING: 0, IDLE: 1, FULL: 2, NO_POWER: 3, NO_RECIPE: 4, LOW_POWER: 5, NO_FUEL: 6, NO_ORE: 7, NO_LINK: 8 }; // as in the contract
@@ -22,7 +23,7 @@ const C = {
   lime: rgba('#cbe85a', 0.95), limeFill: rgba('#b9d84a', 1), veilOff: rgba('#2a1a30', 0.42), dotBad: rgba('#ff5c48', 1), dotWarn: rgba('#ffb03a', 1), dotRim: rgba('#2a1a30', 0.75), under: rgba('#2a1a30', 0.4), chev: rgba('#eafffc', 0.95),
   warm: rgba('#ff8f3c', 1), arc: rgba('#ffb45e', 1), pinkGlow: rgba('#ff6fc4', 1), tealGlow: rgba('#3fe0d2', 1), limeGlow: rgba('#a8d23a', 1),
   puff: rgba('#f3e8e2', 0.52), soot: rgba('#8a7683', 0.5), steam: rgba('#ffffff', 0.5), spark: rgba('#ffc861', 1) & 0xffffff, sparkBlue: rgba('#cfe4ff', 1) & 0xffffff, sparkPink: rgba('#ff9db8', 1) & 0xffffff, dust: rgba('#f0c6aa', 0.62), dustDark: rgba('#dba488', 0.55), flash: rgba('#fff4e6', 0.55), ringTeal: rgba('#7ff0e6', 0.55),
-  fireA: rgba('#ff7a33', 1), fireB: rgba('#ffd36b', 1), bubble: rgba('#d6f7d0', 0.85), laser: rgba('#ff5f86', 0.9), laserB: rgba('#ffd0dc', 1), pulse: rgba('#ffffff', 0.5), pink: rgba('#fbd3ea', 1), cap: rgba('#5b62c4', 0.8),
+  fireA: rgba('#ff7a33', 1), fireB: rgba('#ffd36b', 1), bubble: rgba('#d6f7d0', 0.85), laser: rgba('#ff5f86', 0.9), laserB: rgba('#ffd0dc', 1), pulse: rgba('#ffffff', 0.5), pink: rgba('#fbd3ea', 1), cap: rgba('#5b62c4', 0.8), charge: rgba('#7fe39a', 1), chargeGlow: rgba('#6fe08f', 1),
 };
 const fade = (col, a) => { const k = a < 0 ? 0 : a > 1 ? 1 : a; return (((col >>> 24) * k) << 24 | (((col >>> 16) & 255) * k) << 16 | (((col >>> 8) & 255) * k) << 8 | ((col & 255) * k)) >>> 0; };
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v), ramp = (a, b, v) => clamp01((v - a) / (b - a));
@@ -36,7 +37,7 @@ export class Renderer {
     this.gl = gl; this.lost = false; this.lastTime = 0; this.lastSim = 0;
     this.A = new Writer(4096); this.B = new Writer(1024); this.wires = new Writer(256); this.items = new Float32Array(3 * 16384); this.gb = new Uint16Array(4 * 256);
     this.G = new Writer(256); this.settings = { particles: true, shadows: true, motion: true }; this.shadowsWere = true;
-    this.lean = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; this.fx = new Particles(this.lean ? 1200 : 3072); this.launch = new Launches(this.fx);
+    this.lean = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; this.fx = new Particles(this.lean ? 1200 : 3072); this.launch = new Launches(this.fx); this.sky = new Sky();
     this.fields = []; this.fieldsAt = -1; this.flight = {}; this.spin = {}; // airfields, and scratch space for their aircraft
     this.births = new Float32Array(1024).fill(OLD); this.types = new Uint8Array(1024); this.loose = new Uint8Array(1024); this.seen = new Uint32Array(1024); this.frameNo = 0; this.opt = { births: null, types: null, loose: null, now: 0, shadows: true };
     this.fades = Array.from({ length: 48 }, () => ({ type: 0, x: 0, y: 0, t: 9 })); this.fadeAt = 0; this.burst = 0; this.wave = { x: 0, y: 0, t: -9 }; this.eye = { x: 0, y: 0, zoom: 1 }; this.corePulse = 9; this.drift = { x: 0, y: 0 }; this.beat = 1 / 60; this.air = 1; this.airy = true;
@@ -80,7 +81,7 @@ export class Renderer {
     this.pal = new Uint8Array(PAL_N * PAL_N * 4); this.palTex = this.texture(1, PAL_N, PAL_N, this.pal, { linear: false });
     this.texture(2, 256, 256, noiseTexture(), { repeat: true, mips: true });
     const q = this.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, q); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-    this.fx.initGL(gl, (a, b) => this.program(a, b), q); this.bL = gl.createBuffer();
+    this.fx.initGL(gl, (a, b) => this.program(a, b), q); this.sky.initGL(gl, (a, b) => this.program(a, b), (b, k) => this.vao(b, k)); this.bL = gl.createBuffer();
     this.vQuad = this.vao(null); this.bA = gl.createBuffer(); this.bB = gl.createBuffer(); this.bW = gl.createBuffer(); this.bI = gl.createBuffer(); this.bG = gl.createBuffer();
     this.vA = this.vao(this.bA, 'u'); this.vB = this.vao(this.bB, 'u'); this.vL = this.vao(this.bL, 'u'); this.vW = this.vao(this.bW, 'u'); this.vI = this.vao(this.bI, 'i'); this.vG = this.vao(this.bG, 'b');
     const uv = new Float32Array(ITEMS.length * 4), co = new Float32Array(ITEMS.length * 3); ITEMS.forEach((d, i) => { if (!d) return; const p = this.S.items[i]; uv.set([p.u0, p.v0, p.u1, p.v1], i * 4); co.set(toRGB(mix(d.color, '#f3ece4', 0.2)).map((v) => v / 255), i * 3); });
@@ -102,7 +103,7 @@ export class Renderer {
     const f = worldFields(game);
     this.world = [this.texture(3, W * 2, H * 2, f.field), this.texture(4, W, H, f.ore), this.occTex = this.texture(5, W, H, new Uint8Array(W * H), { r8: true }), this.covTex = this.texture(6, W, H, null)];
     this.cov = new Uint8Array(W * H * 4); this.covAt = -9; this.nx = Math.ceil(W / CS); this.ny = Math.ceil(H / CS); this.chunks = new Array(this.nx * this.ny).fill(null);
-    this.owner.fill(0); this.badge.fill(0); this.act.fill(0); this.version = -1; this.wireKey = NaN; this.launch.clear(); this.fx.reset(); this.births.fill(OLD); this.types.fill(0); for (const f of this.fades) f.t = 9; this.corePulse = 9; this.lastSim = game.tickCount / 30; game.dirtyChunks.clear();
+    this.owner.fill(0); this.badge.fill(0); this.act.fill(0); this.version = -1; this.wireKey = NaN; this.launch.clear(); this.sky.reset(); this.fx.reset(); this.births.fill(OLD); this.types.fill(0); for (const f of this.fades) f.t = 9; this.corePulse = 9; this.lastSim = game.tickCount / 30; game.dirtyChunks.clear();
   }
   resize(w, h, dpr = 1) { this.cssW = w; this.cssH = h; this.dpr = dpr; const W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr)); if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; } }
   icon(kind, id, px) { return icon(kind, id, px, globalThis.devicePixelRatio || this.dpr); }
@@ -183,7 +184,8 @@ export class Renderer {
     const fx = this.fx, G = this.G, A = this.A, B = this.B; this.frameNo++; this.burst = 0;
     fx.update(Math.min(dts, dt * 1.6), dt); this.launch.update(dt, set.particles, this.lean); this.corePulse += dt; // smoke hurries a little at 4x, no more
     this.beat += (dt - this.beat) * 0.02; if (this.beat > 1 / 34) this.airy = false; else if (this.beat < 1 / 50) this.airy = true; this.air += ((this.airy ? 1 : 0) - this.air) * Math.min(1, dt * 1.5); // struggling machines lose the clouds
-    if (set.motion) { this.drift.x += WIND.x * 1.6 * dt; this.drift.y += WIND.y * 1.6 * dt; const k = this.launch.shake * 1.6 / cam.zoom; if (k > 0) { cam.x += Math.sin(time * 71) * k; cam.y += Math.sin(time * 83 + 1) * k; } }
+    const sky = this.sky; sky.update(g, cam, dt, set.motion);
+    if (set.motion) { this.drift.x += sky.wind.x * 1.6 * dt; this.drift.y += sky.wind.y * 1.6 * dt; const k = this.launch.shake * 1.6 / cam.zoom; if (k > 0) { cam.x += Math.sin(time * 71) * k; cam.y += Math.sin(time * 83 + 1) * k; } }
     const zoom = cam.zoom, px = zoom * this.dpr, W = this.canvas.width, H = this.canvas.height, hw = W / px / 2, hh = H / px / 2, sx = 1 / hw, sy = -1 / hh;
     const x0 = cam.x - hw, x1 = cam.x + hw, y0 = cam.y - hh, y1 = cam.y + hh, ov = view.overlay || 'none'; this.zoomNow = zoom; this.vx0 = x0; this.vx1 = x1; this.vy0 = y0; this.vy1 = y1;
     const st = this.stats; st.sprites = st.drawCalls = 0; this.growIds(g.ents.length);
@@ -203,10 +205,13 @@ export class Renderer {
     const nItems = zoom > 4.2 ? this.collectItems(alpha, x0 - 0.5, x1 + 0.5, y0 - 0.5, y1 + 0.5) : 0;
     A.n = B.n = G.n = 0; this.ng = 0; this.pulse = 0.5 + 0.5 * Math.sin(time * 4);
     if (map < 1) this.collectParts(dts, dt, zoom, x0, x1, y0, y1, ov, time); else this.collectFar(dt, zoom, ov, x0, x1, y0, y1);
-    this.collectFades(dt); this.collectCapsules(alpha, zoom, dts); this.collectAircraft(alpha, zoom, dts); this.launch.draw(B, this.S, time); this.collectView(cam, view, zoom, time, x0, x1, y0, y1);
+    this.collectFades(dt); this.collectCapsules(alpha, zoom, dts); this.collectAircraft(alpha, zoom, dts); this.launch.draw(B, this.S, time); sky.drawDevil(B, this.S, time); sky.collectLamps(B, g, x0, x1, y0, y1, zoom, time, set.motion); this.collectView(cam, view, zoom, time, x0, x1, y0, y1);
     let cover = ov === 'power' ? 1 : 0; if (!cover && view.ghosts) for (const q of view.ghosts) { const t = this.info[q.type]; if (t && t.kind === 'pylon') { cover = 0.7; break; } if (t && t.needsPower) cover = 0.45; }
     if (!cover && view.hover) { const e = g.ents[view.hover]; if (e && this.info[e.type].kind === 'pylon') cover = 0.7; }
     if (cover) this.updateCoverage(time);
+
+    if (set.particles && set.motion) sky.emit(fx, g, dt, { x0, x1, y0, y1 }, zoom, this.lean);
+    const nFinds = sky.collectRelics(this, x0, x1, y0, y1, zoom, time), nLights = sky.collectLights(this, x0, x1, y0, y1, zoom, time);
 
     // submit
     gl.viewport(0, 0, W, H);
@@ -219,6 +224,7 @@ export class Renderer {
     const gh = view.grid && view.ghosts && view.ghosts.length ? view.ghosts[view.ghosts.length - 1] : null; gl.uniform3f(u.uFocus, gh ? gh.x + 0.5 : 0, gh ? gh.y + 0.5 : 0, gh ? 1 : 0);
     full(); gl.enable(gl.BLEND);
     if (far < 1) { use(this.pUber); sec(0, 1 - far); }
+    if (nFinds) { up(sky.bF, sky.finds.f, nFinds * WORDS); use(this.pUber); gl.uniform1f(this.pUber.u.uAlpha, 1); inst(sky.vF, nFinds); }
     use(this.pBelt); gl.uniform1f(this.pBelt.u.uDetail, ramp(8, 15, px)); gl.uniform3f(this.pBelt.u.uPhase, (sim * 4) % 1, (sim * 8) % 1, (sim * 15) % 1); gl.uniform3f(this.pBelt.u.uFlow, (sim * 0.5) % 1, sim % 1, (sim * 1.875) % 1);
     for (let i = 0; i < vis.length; i++) inst(vis[i].bvao, vis[i].nBelt);
     use(this.pUber); sec(1, 1);
@@ -228,8 +234,10 @@ export class Renderer {
     if (A.n && map < 1) { up(this.bA, A.f, A.n * WORDS); gl.uniform1f(this.pUber.u.uAlpha, 1); inst(this.vA, A.n); }
     if (map > 0) sec(3, map);
     if (this.wires.n && zoom > 5) { gl.uniform1f(this.pUber.u.uAlpha, ramp(5, 16, zoom)); inst(this.vW, this.wires.n); }
-    const np = fx.upload(); if (np) { use(fx.p); const q = fx.p.u; gl.uniform2f(q.uClock, fx.sim, fx.wall); gl.uniform2f(q.uWind, WIND.x, WIND.y); gl.uniform3f(q.uFade, 1, 1, 1); inst(fx.vao, np); }
-    if (set.shadows && this.air > 0.02) { use(this.pAir); gl.uniform2f(this.pAir.u.uDrift, this.drift.x, this.drift.y); gl.uniform2f(this.pAir.u.uAir, 0.17 * this.air, set.particles ? 0.08 * this.air * (1 - ramp(20, 60, zoom) * 0.6) : 0); full(); }
+    const np = fx.upload(); if (np) { use(fx.p); const q = fx.p.u; gl.uniform2f(q.uClock, fx.sim, fx.wall); gl.uniform2f(q.uWind, sky.wind.x, sky.wind.y); gl.uniform3f(q.uFade, 1, 1, 1); inst(fx.vao, np); }
+    const calm = this.air * (1 - sky.storm);
+    if (set.shadows && calm > 0.02) { use(this.pAir); gl.uniform2f(this.pAir.u.uDrift, this.drift.x, this.drift.y); gl.uniform2f(this.pAir.u.uAir, 0.17 * calm, set.particles ? 0.08 * calm * (1 - ramp(20, 60, zoom) * 0.6) : 0); full(); }
+    if (sky.seen) { sky.draw(hw, hh, set.particles); full(); if (nLights) { up(sky.bL, sky.lights.f, nLights * WORDS); use(this.pUber); gl.uniform1f(this.pUber.u.uAlpha, 1); inst(sky.vL, nLights); } }
     if (cover) { use(this.pCover); gl.uniform1f(this.pCover.u.uAlpha, cover); full(); }
     if (this.ng) { up(this.bG, this.gb, this.ng * 4); use(this.pBelt); inst(this.vG, this.ng); }
     if (B.n) { up(this.bB, B.f, B.n * WORDS); use(this.pUber); gl.uniform1f(this.pUber.u.uAlpha, 1); inst(this.vB, B.n); }
@@ -292,6 +300,11 @@ export class Renderer {
         case 'airfield': if (a > 0.03) { const l = 0.5 + 0.5 * Math.sin(time * 4); for (const lx of [-1.52, 1.52]) for (const ly of [-1.6, 1.38]) A.box(x + lx, y + ly, 0.07, 0.07, 9, fade(C.white, 0.25 + 0.75 * l), 0.04); } break;
         case 'launcher': { let n = 0; if (e.inv) for (let i = 1; i < e.inv.length; i++) n += e.inv[i]; if (e.out) for (let i = 1; i < e.out.length; i++) n += e.out[i]; const v = this.aux[id] += (Math.min(1, n / t.b.batch) - this.aux[id]) * Math.min(1, dts * 4); if (v > 0.02) A.sprite(S.capsule, x, y - 0.08, 0, fade(WHITE_PX, v * 3), 0.65 + 0.35 * v); break; }
         case 'silo': this.silo(e, id, x, y, a, dts); break;
+        case 'battery_bank': { // the gauge: five cells, the top one filling, and a glint that runs up while charging and down while draining
+          const v = this.aux[id] = seen ? this.aux[id] + (e.progress - this.aux[id]) * Math.min(1, dt * 6) : e.progress, n = v * 5, net = g.powerNets.get(e.pnet), flow = net && net.flow || 0, low = v < 0.2 ? C.dotBad : v < 0.45 ? C.dotWarn : C.charge;
+          for (let i = 0; i < 5; i++) { const f = clamp01(n - i); if (f > 0.04) A.box(x, y + 0.46 - i * 0.265 + 0.1 * (1 - f), 0.105, 0.1 * f, 0.05, low); }
+          if (a > 0.02 && flow) { const u = (time * 0.9) % 1, p = flow > 0 ? u : 1 - u; A.box(x, y + 0.5 - p * 1.14, 0.12, 0.05, 0.05, fade(C.white, 0.85 * Math.sin(u * Math.PI)), 0.02); if (lit) G.glow(x, y, 1.9, 1.9, fade(C.chargeGlow, 0.16 * a * lit)); }
+          break; }
         case 'booster': { const k = (ph * 0.55) % 1; if (lit && a > 0.03) G.glow(x, y, 3, 3, fade(C.limeGlow, 0.22 * a * lit)); A.sprite(S.boostFin, x, y - 0.06, ph * 3 % TAU, fade(WHITE_PX, 0.55 + 0.45 * a)); A.box(x, y - 0.06, 0.22, 0.22, 9, fade(C.lime, 0.4 + 0.6 * a), 0.06); if (a > 0.03) { A.glow(x, y - 0.06, 0.8, 0.8, fade(C.limeGlow, a * 0.7)); A.box(x, y - 0.06, 0.35 + k * 0.95, 0.35 + k * 0.95, 9, fade(C.lime, Math.sin(k * Math.PI) * 0.55 * a), 0.03, 0.05); } break; }
         case 'sorter': if (e.filter) A.sprite(S.items[e.filter], x, y - 0.03, 0, WHITE_PX, 0.42); break;
         case 'unloader': if (e.filter) A.sprite(S.items[e.filter], x, y - 0.03, 0, WHITE_PX, 0.46); break;

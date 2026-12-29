@@ -66,6 +66,7 @@ export function serialize(g) {
     research: { queue: [...g.research.queue], paid: { ...g.research.paid }, acc: g.lab.acc },
     goal: g.goal, launches: g.launches, stats: g.stats.save(),
     loan: sparse(g.loan), missions: [...g.missions], orders: g.orderBook.save(),
+    taps: sparse(g.machines.turn), weather: g.sky.save(), relics: g.wrecks.save(),
   };
 }
 
@@ -80,6 +81,7 @@ export function restore(o, make) {
   fill(g.techLevel, o.tech); Object.assign(g.bonus, o.bonus);
   g.lab.state = { queue: [...o.research.queue], paid: { ...o.research.paid } }; g.lab.acc = o.research.acc;
   g.goal = o.goal; g.launches = o.launches; g.stats.load(o.stats, o.stock.length);
+  if (o.taps) fill(g.machines.turn, o.taps);
   if (o.loan) fill(g.loan, o.loan);                 // from here on: things version 1 did not have
   (o.missions || []).forEach((k) => g.missions.add(k));
   g.orderBook.load(o.orders);
@@ -125,11 +127,13 @@ export function restore(o, make) {
   for (const e of all) { g.ops.relink(e); g.machines.survey(e); g.machines.tune(e); }
   g.capsules = o.capsules.map((c) => ({ ...c }));
   for (const q of o.ghosts) g.ops.addGhost(q);
+  g.ops.hold();
   g.ops.launchersDirty = false;
   g.ops.linkAnnexes();
   g.pow.rebuild();
   g.boosters.restore();
   b.rebuild(true);
+  g.sky.load(o.weather); g.wrecks.load(o.relics);
   g.version++;
   return g;
 }

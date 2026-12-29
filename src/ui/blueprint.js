@@ -61,12 +61,16 @@ export function capture(game, ids, name = 'Blueprint') {
   return { name, w: x1 - x0, h: y1 - y0, items };
 }
 
+/** Built-in blueprints say where items go in and come out: ports [{ item, out?, x, y, r }]. */
+const movePorts = (bp, move) => (bp.ports ? { ports: bp.ports.map((p) => ({ ...p, ...move(p) })) } : null);
+
 /** A quarter turn clockwise. */
 export function rotate(bp) {
   return {
     ...bp,
     w: bp.h,
     h: bp.w,
+    ...movePorts(bp, (p) => ({ x: bp.h - p.y - 1, y: p.x, r: (p.r + 1) % 4 })),
     items: bp.items.map((it) => {
       const s = BUILDINGS[B[it.k]].size;
       const o = { ...it, x: bp.h - it.y - s, y: it.x, r: (it.r + 1) % 4 };
@@ -79,6 +83,7 @@ export function rotate(bp) {
 export function flip(bp) {
   return {
     ...bp,
+    ...movePorts(bp, (p) => ({ x: bp.w - p.x - 1, r: p.r % 2 === 0 ? (p.r + 2) % 4 : p.r })),
     items: bp.items.map((it) => {
       const s = BUILDINGS[B[it.k]].size;
       const o = { ...it, x: bp.w - it.x - s, r: it.r % 2 === 0 ? (it.r + 2) % 4 : it.r };

@@ -1,10 +1,11 @@
 // Blueprints: layouts that come with the game, the player's own, and codes from other people.
-import { BUILDINGS, B, ITEMS, I } from '../../data.js';
+import { BUILDINGS, B, ITEMS, I, TECHS } from '../../data.js';
 import { h, svg, fill, keyIcon, setText, setHidden, copyText, plural, fmt } from '../dom.js';
 import * as BP from '../blueprint.js';
 import { STARTERS, missingFor } from '../starters.js';
 
 const PICTURE = 88; // px
+const techNamed = (name) => TECHS.find((t) => t.name === name).id;
 
 /** A small drawing of a blueprint, made from the building icons. */
 function picture(ui, bp) {
@@ -46,6 +47,10 @@ export const blueprintsWindow = {
       note.classList.toggle('bad', !!bad);
     };
 
+    const techLink = (name, i) => [
+      i ? ', ' : '',
+      h('button.inline', { onclick: () => ui.windows.show('research', { tech: techNamed(name) }) }, name),
+    ];
     const row = (bp, buttons, extra) => {
       const missing = missingFor(g, bp);
       const cost = ui.sandbox ? [] : Object.entries(BP.costOf(bp));
@@ -61,8 +66,13 @@ export const blueprintsWindow = {
         { disabled: missing.length > 0, onclick: () => ui.tools.paste(bp) },
         'Place',
       );
+      // The whole row works as the button, for a mouse. The button itself is there for keys and screen readers.
+      const press = (e) => {
+        if (!missing.length && !e.target.closest('button')) ui.tools.paste(bp);
+      };
       return h(
         'section.bp' + (missing.length ? '.locked' : ''),
+        { onclick: press },
         picture(ui, bp),
         h(
           'div',
@@ -70,7 +80,7 @@ export const blueprintsWindow = {
           h('small', `${plural(bp.items.length, 'building')}, ${bp.w} × ${bp.h} tiles`),
           extra,
           missing.length
-            ? h('p.bad', `Research first: ${missing.join(', ')}`)
+            ? h('p.bad', 'Research first: ', missing.map(techLink))
             : h('div.costs', cost.map(chip)),
         ),
         h('div.buttons', place, buttons),

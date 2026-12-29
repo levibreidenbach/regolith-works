@@ -291,6 +291,7 @@ input[type='range'] {
   font-weight: 600;
 }
 .dot {
+  box-shadow: 0 0 0 1.5px #ffffff2e; /* so that coal and oil show on a dark button */
   display: inline-block;
   width: 12px;
   height: 12px;
@@ -551,8 +552,20 @@ input[type='range'] {
   align-items: center;
   gap: 14px;
   height: 44px;
+  min-width: 0;
   margin: 0 auto;
   padding: 0 12px;
+  overflow: hidden; /* it gives way before the menu button does */
+}
+.readouts,
+.speed,
+.top > .round {
+  flex: none;
+}
+@media (max-width: 1500px) {
+  .ui-wide .storm-words {
+    display: none;
+  }
 }
 .stock-item {
   display: flex;
@@ -596,6 +609,40 @@ input[type='range'] {
 }
 .chip.low .bar::before {
   background: var(--warn);
+}
+/* how full the batteries are, inside the power readout */
+.charge {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--good);
+}
+.charge::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 4px;
+  width: calc(9px * var(--full, 0));
+  height: 6px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.chip .charge .gl {
+  color: inherit;
+}
+.charge.draining {
+  color: var(--ochre);
+}
+.storm b {
+  min-width: 34px;
+}
+.storm.here,
+.storm.here .gl {
+  color: #ffb27a;
+}
+.storm .bar::before {
+  background: #ffb27a;
 }
 .speed {
   display: flex;
@@ -689,6 +736,31 @@ input[type='range'] {
   left: calc(100% + 16px);
 }
 
+/* what goes in and comes out of a built-in blueprint */
+.ports {
+  position: absolute;
+  inset: 0;
+  pointer-events: none !important;
+}
+.port {
+  position: absolute;
+  top: -14px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px 0 5px;
+  border-radius: 10px;
+  background: var(--hull);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.port.out {
+  color: var(--teal);
+}
+
 /* where the current goal wants you: a ring on the spot, or an arrow at the edge of the screen */
 .marker {
   width: 0;
@@ -705,6 +777,13 @@ input[type='range'] {
   border-radius: 50%;
   animation: ping 1.8s ease-out infinite;
 }
+.marker-tile {
+  position: absolute;
+  width: var(--size, 0);
+  height: var(--size, 0);
+  border: 3px dashed var(--ochre);
+  border-radius: 8px;
+}
 .marker-arrow {
   display: none;
 }
@@ -718,12 +797,12 @@ input[type='range'] {
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
-  transform: translateX(-50%);
 }
 .marker.away {
   pointer-events: auto !important;
 }
-.away .marker-ring {
+.away .marker-ring,
+.framed .marker-ring {
   display: none;
 }
 .away .marker-arrow {
@@ -803,6 +882,16 @@ input[type='range'] {
   left: 12px;
   background: none;
 }
+.tab.idle::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 11px);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ochre);
+}
 .slots {
   display: flex;
   align-items: center;
@@ -823,8 +912,9 @@ input[type='range'] {
 }
 .slot > span:not(.face, .num) {
   display: block;
-  margin-top: 4px;
+  margin-top: 6px;
   font-size: 13px;
+  line-height: 14px;
   text-align: center;
 }
 .face {
@@ -839,7 +929,7 @@ input[type='range'] {
 }
 .slot:not([data-build]) .face {
   width: 70px;
-  height: 44px;
+  height: 32px; /* with its name, as tall as a building slot, so the console keeps its height */
   background: var(--raised);
   box-shadow: 0 4px 0 var(--lip);
 }
@@ -961,6 +1051,16 @@ input[type='range'] {
   background: var(--hull);
   transform: translateX(-50%);
 }
+.held {
+  pointer-events: none !important; /* building goes on underneath it */
+  transition: opacity 0.12s;
+}
+.held button {
+  pointer-events: auto;
+}
+.held.dodge {
+  opacity: 0.2;
+}
 .held-main {
   min-width: 0;
   padding-left: 4px;
@@ -982,6 +1082,43 @@ input[type='range'] {
   color: var(--soft);
   font-size: 14px;
   white-space: nowrap;
+}
+/* what the building in hand will be set to */
+.setup {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.held:has(.setup) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  max-width: min(480px, calc(100% - 20px));
+}
+.setup p {
+  padding: 0 0 5px 4px;
+}
+.setup p b {
+  color: var(--ink);
+}
+.setup-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.setup-row::-webkit-scrollbar {
+  display: none;
+}
+.set {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: var(--raised);
+}
+.set.on {
+  background: var(--teal);
 }
 .held.selecting {
   gap: 14px;
@@ -1747,6 +1884,86 @@ div.row:not(.head) {
   background: linear-gradient(100deg, var(--well) 40%, #5b3550);
 }
 
+.milestones {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+}
+.milestone,
+.story {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--well);
+}
+.milestone h3,
+.story h3 {
+  margin: 0;
+}
+.milestone p {
+  font-size: 14px;
+  line-height: 1.3;
+}
+.milestone > div,
+.story > div {
+  display: grid;
+  gap: 4px;
+}
+.milestone .bar {
+  margin-top: 4px;
+  background: var(--raised);
+}
+.medal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: var(--raised);
+}
+.milestone:not(.done) .ico,
+.milestone:not(.done) .relic-pic {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.milestone.done .medal {
+  background: var(--clay);
+  box-shadow: 0 0 0 4px var(--ochre);
+}
+.tick {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ochre);
+  color: #33240a;
+}
+/* wrecks and what was written in them */
+.story {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.relic-note {
+  padding-left: 12px;
+  border-left: 3px solid var(--ochre);
+  line-height: 1.5;
+}
+.relic-pic {
+  flex: none;
+}
+.relic footer .btn {
+  flex-direction: row;
+  gap: 8px;
+  font-size: 15px;
+}
+
 /* blueprints */
 .bps {
   display: grid;
@@ -1760,6 +1977,12 @@ div.row:not(.head) {
   padding: 12px;
   border-radius: 16px;
   background: var(--well);
+}
+@media (hover: hover) {
+  .bp:not(.locked):hover {
+    background: #17111cbf;
+    cursor: pointer;
+  }
 }
 .bp h3 {
   margin: 0;
@@ -2103,7 +2326,8 @@ button.gift span {
 .compact .orders {
   margin-top: 8px;
 }
-/* and fold away while building */
+/* and fold away while building or looking at something */
+.compact.has-inspector .drop,
 .compact.has-tool .drop {
   display: none !important;
 }
@@ -2154,7 +2378,7 @@ button.gift span {
   bottom: calc(140px + var(--b));
 }
 .compact .toasts {
-  top: calc(var(--t) + 108px);
+  top: calc(var(--t) + 160px); /* under the readouts */
   bottom: auto;
   left: 50%;
   width: min(330px, calc(100% - 24px));
@@ -2444,6 +2668,16 @@ button.gift span {
     left: 0;
   }
 }
+/* notes keep to the lower right, clear of the goal, the readouts and what you hold */
+@media (min-width: 640px) {
+  .compact:not(.short, .touch) .toasts {
+    top: auto;
+    right: var(--r);
+    bottom: calc(140px + var(--b));
+    left: auto;
+    transform: none;
+  }
+}
 @media (min-width: 640px) {
   .compact:not(.short) .inspector {
     top: 112px;
@@ -2456,6 +2690,24 @@ button.gift span {
     border-radius: 20px;
     box-shadow: 0 3px 0 var(--lip);
   }
+}
+/* a window fills the screen here, and its header has room */
+@media (min-width: 640px) {
+  .compact.has-window .toasts {
+    top: 8px !important;
+    right: 66px;
+    bottom: auto !important;
+    left: auto;
+    transform: none;
+  }
+}
+/* a card over the slots would half cover the buttons beside it */
+.dock:hover ~ .side {
+  opacity: 0;
+}
+/* the taller card of a building with settings needs their place */
+.compact.has-tool:has(.setup) .side {
+  display: none;
 }
 /* choosing something on the map: get the panel out of the way */
 .compact.has-tool .inspector {

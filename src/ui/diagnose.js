@@ -2,11 +2,22 @@
 import { BUILDINGS, RECIPES, ITEMS, FLUIDS, ORES, I, F } from '../data.js';
 import { craftsPerMin } from './ratios.js';
 import { drillYield } from './plan.js';
+import { outPort } from '../geom.js';
 
 const lower = (s) => s.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
 export const nameOf = (key) => (I[key] ? ITEMS[I[key]].name : FLUIDS[F[key]].name);
 const listOf = (keys) => keys.map((k) => lower(nameOf(k))).join(' and ');
 
+const TAKES_NOTHING = new Set([
+  'drill',
+  'pylon',
+  'pump',
+  'pipe',
+  'pipebridge',
+  'booster',
+  'battery',
+  'unloader',
+]);
 const WORKING = 0;
 const IDLE = 1;
 const FULL = 2;
@@ -25,6 +36,32 @@ export function missingInputs(e, recipe) {
   return out;
 }
 
+/** True for a drill or machine whose output points at nothing, or at something that never takes items. */
+export function deadEnd(game, e, d) {
+  if ((d.kind !== 'drill' && d.kind !== 'machine') || d.cat === 'refine' || d.cat === 'launch') return false;
+  const p = outPort(e.x, e.y, e.size, e.rot);
+  const other = game.ents[game.grid[p.y * game.W + p.x]];
+  return !other || TAKES_NOTHING.has(BUILDINGS[other.type].kind);
+}
+
+/** Why nothing leaves: look at what is in front of the output. */
+function blockedBy(game, e, d) {
+  const otherwise = 'Lead it away from the arrow side, or use it up faster.';
+  if (d.kind !== 'drill' && d.kind !== 'machine') return otherwise;
+  const p = outPort(e.x, e.y, e.size, e.rot);
+  const other = game.ents[game.grid?.[p.y * game.W + p.x]];
+  if (!other) return 'Nothing is there to take it. Put a belt or another building at its arrow.';
+  const { kind, name } = BUILDINGS[other.type];
+  if (TAKES_NOTHING.has(kind)) return `It points at a ${lower(name)}, which takes no items. Rotate it.`;
+  return kind === 'belt' ? 'The belt in front of it is backed up.' : otherwise;
+}
+
+function batteryAtRest(e) {
+  if (e.progress > 0.995) return ['Full', 'It steps in when the generators cannot keep up.'];
+  if (e.progress < 0.005) return ['Empty', 'It fills when solar arrays make more than is used.'];
+  return ['Not needed right now', 'It steps in when the generators cannot keep up.'];
+}
+
 /** Plain words for a status: [what is happening, what to do about it, is it a problem]. */
 export function explain(game, e) {
   const d = BUILDINGS[e.type];
@@ -33,12 +70,19 @@ export function explain(game, e) {
     case IDLE: {
       if (d.kind === 'generator') return ['No power needed right now', ''];
       if (d.kind === 'container') return ['Empty', ''];
+      if (d.kind === 'battery') return batteryAtRest(e);
       const missing = r ? missingInputs(e, r) : [];
       if (!missing.length) return ['Waiting for items', ''];
-      return [`Waiting for ${listOf(missing)}`, 'Bring more of it in from any side.'];
+      return [
+        `Waiting for ${listOf(missing)}`,
+        missing.every((k) => F[k])
+          ? 'Pipe it in from any side but the front.'
+          : 'Bring more of it in from any side.',
+      ];
     }
     case FULL:
-      return ['Output is blocked', 'Lead it away from the arrow side, or use it up faster.'];
+      if (d.kind === 'unloader') return ['Nothing more is needed', 'What it feeds is full at the moment.'];
+      return ['Output is blocked', blockedBy(game, e, d)];
     case NO_POWER:
       if (e.pnet) return ['The network has no power', 'Its generators need fuel.', true];
       return ['Not connected to power', 'Place a pylon within 4 tiles.', true];
@@ -66,6 +110,10 @@ export function explain(game, e) {
       return ['Missing its other end', 'Place the matching end in line with it.', true];
     default:
       if (d.kind === 'annex') return ['Part of the Core', 'Whatever arrives here goes into the Core.'];
+      if (d.kind === 'battery')
+        return game.powerNets.get(e.pnet)?.flow > 0
+          ? ['Filling up', 'It takes solar power that nobody is using.']
+          : ['Giving power', 'The generators cannot keep up at the moment.'];
       if (d.kind === 'booster') return ['Boosting what is near', ''];
       if (d.kind === 'generator') return ['Making power', ''];
       if (d.cat === 'launch')

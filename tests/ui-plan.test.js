@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/sim/game.js';
 import { B, R } from '../src/data.js';
-import { planBelt, planRow, planPylons, aimExit } from '../src/ui/plan.js';
+import { planBelt, planPipe, planRow, planPylons, aimExit } from '../src/ui/plan.js';
+import { STARTERS } from '../src/ui/starters.js';
 import * as BP from '../src/ui/blueprint.js';
 import { plan } from '../src/ui/ratios.js';
 
@@ -82,4 +83,53 @@ test('a tunnel exit follows the pointer and comes up past whatever is in the way
     { type: B.drill1, x: X + 5, y: Y, rot: 0 },
   ]);
   assert.match(at({ x: X + 2, y: Y }).note, /No free tile/);
+});
+
+test('a drag that goes on from the last one turns the corner instead of splitting', () => {
+  const g = game();
+  place(g, planBelt(g, B.belt1, { x: X, y: Y }, { x: X + 5, y: Y }, 'h').items);
+  place(g, planBelt(g, B.belt1, { x: X + 6, y: Y + 3 }, { x: X + 6, y: Y - 3 }, 'v').items); // the first line runs into this one
+  const from = { x: X + 5, y: Y };
+  const to = { x: X + 5, y: Y + 4 };
+  assert.equal(planBelt(g, B.belt1, from, to, 'v').items[0].type, B.splitter);
+  assert.equal(planBelt(g, B.belt1, from, to, 'v', 0, true).items[0].type, B.belt1);
+});
+test('one belt put on a splitter replaces it, a line passes through', () => {
+  const g = game();
+  g.apply([{ op: 'place', type: B.splitter, x: X, y: Y, rot: 0 }]);
+  const single = planBelt(g, B.belt1, { x: X, y: Y }, { x: X, y: Y }, 'h', 1).items;
+  assert.deepEqual([single.length, single[0].type, single[0].ok], [1, B.belt1, true]);
+  const line = planBelt(g, B.belt1, { x: X - 2, y: Y }, { x: X + 2, y: Y }, 'h').items;
+  assert.ok(!line.some((i) => i.x === X));
+});
+test('pylons go round the other corner when the first way is blocked', () => {
+  const g = game();
+  g.apply([{ op: 'place', type: B.pylon, x: X, y: Y, rot: 0 }]);
+  place(g, planRow(g, B.container, { x: X + 4, y: Y }, { x: X + 14, y: Y }, 0).items);
+  const p = planPylons(g, B.pylon, { x: X, y: Y }, { x: X + 14, y: Y + 14 }, 'h');
+  assert.equal(p.bad, 0);
+});
+test('a pipe drawn to the wrong side of a tunnel end is called out', () => {
+  const g = game();
+  g.apply([
+    { op: 'place', type: B.pipe_bridge, x: X, y: Y, rot: 0 },
+    { op: 'place', type: B.pipe_bridge, x: X + 4, y: Y, rot: 2 },
+  ]);
+  assert.ok(planPipe(g, B.pipe, { x: X + 4, y: Y }, { x: X + 4, y: Y + 5 }, 'v').loose);
+  assert.ok(!planPipe(g, B.pipe, { x: X + 4, y: Y }, { x: X + 9, y: Y }, 'h').loose);
+});
+test('the labels of a built-in blueprint turn with it', () => {
+  for (const bp of STARTERS) {
+    const belt = (b, p) => b.items.some((it) => it.x === p.x && it.y === p.y && it.r === p.r);
+    let turned = bp;
+    for (let i = 0; i < 4; i++, turned = BP.rotate(turned))
+      assert.ok(
+        turned.ports.every((p) => belt(turned, p)),
+        `${bp.name}, turned ${i} times`,
+      );
+    assert.ok(
+      BP.flip(bp).ports.every((p) => belt(BP.flip(bp), p)),
+      `${bp.name}, flipped`,
+    );
+  }
 });

@@ -1,6 +1,6 @@
 // Ties the interface together. main.js calls update() every frame and draws ui.view.
-import { TECHS, T, BUILDINGS, B, GOALS, ITEMS, I } from '../data.js';
-import { h, lower } from './dom.js';
+import { TECHS, T, BUILDINGS, B, GOALS } from '../data.js';
+import { h, lower, countOf } from './dom.js';
 import { settings, remember } from './settings.js';
 import { History } from './history.js';
 import { Camera } from './camera.js';
@@ -16,12 +16,15 @@ import { Search } from './search.js';
 import { SpaceProgramme } from './missions.js';
 import { WorldMap } from './minimap.js';
 import { Inspector } from './inspector.js';
+import { RelicPanel, relicAt } from './relics.js';
+import { Milestones } from './milestones.js';
 import { Windows, Dialogs, Toasts } from './windows.js';
 import { WINDOWS } from './screens/index.js';
 import { library } from './blueprint.js';
 
 const COMPACT_WIDTH = 1120;
 const SHORT_HEIGHT = 560;
+const WIDE_CARD = 700; // from this width on, a compact window has room for the map beside the goal card
 
 export class UI {
   constructor({ root, canvas, game, renderer, cam, actions }) {
@@ -44,6 +47,8 @@ export class UI {
     this.map = new WorldMap(this);
     this.dock = new Dock(this);
     this.inspector = new Inspector(this);
+    this.relics = new RelicPanel(this);
+    this.milestones = new Milestones(this);
     this.windows = new Windows(this, WINDOWS);
     this.search = new Search(this);
     this.space = new SpaceProgramme(this);
@@ -78,11 +83,15 @@ export class UI {
     this.census.reset();
     this.space.reset();
     this.tools.select(null);
+    this.tools.ports.reset();
     this.inspector.close();
+    this.relics.close();
+    this.milestones.reset();
     this.windows.closeAll();
     this.hud.reset();
     this.guide.reset();
     this.map.reset();
+    if (!game.tickCount) this.dock.menu = 'production'; // a new game starts with a drill
     this.dock.render();
     this.hud.refresh(this.now);
   }
@@ -96,7 +105,9 @@ export class UI {
     this.map.update();
     this.guide.update(dt);
     this.tooltip.update(dt);
+    this.tools.ports.update(dt);
     this.space.update(dt);
+    this.milestones.update(dt);
     this.clock += dt;
     if (this.clock < 0.05) return;
     this.clock = 0;
@@ -135,22 +146,24 @@ export class UI {
       win: () => this.space.onFirst(),
       mission: () => this.space.onMission(ev),
       finale: () => this.space.onFinale(),
+      storm: () => this.hud.storm.onPhase(ev.phase),
+      relic: () => this.relics.onFound(ev),
     }[ev.t];
     handler?.();
   }
   onResearch(t) {
     this.dock.render();
-    if (!t) return;
+    if (!t || this.windows.open?.name === 'research') return; // the tree shows it already
     const news = t.unlocks.map((k) => lower(BUILDINGS[B[k]].name));
     const idle = !this.game.research.queue.length;
     this.toasts.show(`${t.name} researched${news.length ? '. New: ' + news.join(', ') : ''}`, {
       icon: 'flask',
-      action: idle ? { text: 'Pick the next', run: () => this.windows.toggle('research') } : undefined,
+      action: idle ? { text: 'Pick the next', run: () => this.windows.show('research') } : undefined,
     });
   }
   onGoal(goal) {
     if (!goal) return;
-    const gifts = Object.entries(goal.reward || {}).map(([k, n]) => `${n} ${lower(ITEMS[I[k]].name)}`);
+    const gifts = Object.entries(goal.reward || {}).map(([k, n]) => countOf(n, k));
     this.toasts.show(
       `Goal done: ${lower(goal.text)}${gifts.length ? '. The Core gets ' + gifts.join(' and ') : ''}`,
       {
@@ -180,6 +193,7 @@ export class UI {
       transform: s === 1 ? '' : `scale(${s})`,
     });
     this.root.classList.toggle('compact', this.compact);
+    this.root.classList.toggle('ui-wide', !this.compact);
     this.root.classList.toggle('short', this.short);
     this.hud.pickAt = 0;
     this.map.sig = '';
@@ -203,15 +217,22 @@ export class UI {
   /** The part of the window not under the top strip, the console or the inspector, in CSS pixels. */
   freeArea() {
     if (this.free) return this.free;
-    const y = this.hud.menuBtn.getBoundingClientRect().bottom;
+    // On a phone the stock and the readouts have rows of their own under the first.
+    const strip = this.innerWidth < 640 && !this.short ? this.hud.top : this.hud.menuBtn;
+    const y = strip.getBoundingClientRect().bottom;
+    let x = 0;
     let w = this.width;
     let bottom = this.dock.el.getBoundingClientRect().top;
-    if (this.inspector.id) {
-      const r = this.inspector.el.getBoundingClientRect();
+    const panel = this.inspector.id ? this.inspector.el : this.relics.open ? this.relics.el : null;
+    if (panel) {
+      const r = panel.getBoundingClientRect();
       if (r.width > this.width * 0.8) bottom = Math.min(bottom, r.top);
       else w = r.left;
+    } else if (this.compact && this.innerWidth >= WIDE_CARD) {
+      // The open goal card hangs over the left of the map. It is 0 wide while folded away.
+      x = this.hud.drop.getBoundingClientRect().right;
     }
-    return (this.free = { x: 0, y, w, h: Math.max(80, bottom - y) });
+    return (this.free = { x, y, w: w - x, h: Math.max(80, bottom - y) });
   }
   /** Moves an element that lies at the top left of the interface to a point given in CSS pixels. */
   moveTo(el, x, y) {
@@ -227,7 +248,7 @@ export class UI {
   }
   onWindow() {
     this.free = null;
-    this.root.classList.toggle('has-inspector', !!this.inspector.id);
+    this.root.classList.toggle('has-inspector', !!this.inspector.id || !!this.relics?.open);
     this.root.classList.toggle('has-window', !!this.windows?.open);
   }
   onToolChange() {
@@ -241,8 +262,14 @@ export class UI {
 
   tapWorld(sx, sy) {
     const e = this.tools.entityAtScreen(sx, sy);
-    if (e && e.id !== this.inspector.id) this.inspector.show(e.id);
-    else this.inspector.close();
+    const p = this.camera.toWorld(sx, sy);
+    const relic = e ? null : relicAt(this.game, p.x, p.y);
+    if (relic && relic.id !== this.relics.id) this.relics.show(relic.id);
+    else if (e && e.id !== this.inspector.id) this.inspector.show(e.id);
+    else {
+      this.inspector.close();
+      this.relics.close();
+    }
   }
   /** Goes to a building and opens its panel. */
   showEntity(e) {
@@ -276,6 +303,7 @@ export class UI {
     if (this.dialogs.open) this.dialogs.open(null);
     else if (this.search.close() || this.tools.cancel() || this.windows.closeAll() || this.inspector.close())
       return;
+    else if (this.relics.close()) return;
     else this.windows.toggle('menu');
   }
   goHome() {

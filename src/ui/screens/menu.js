@@ -227,6 +227,7 @@ function gameView(ui) {
       button('Keep playing', () => ui.windows.closeAll(), true),
       button('Save now', run(saveNow)),
       button('New game', () => newGame(ui)),
+      button('Milestones', () => ui.windows.show('milestones')),
       button('Item guide', () => ui.windows.show('items')),
       ui.touch ? button('Search', () => ui.search.show()) : null,
     ),
@@ -251,7 +252,7 @@ function gameView(ui) {
   );
   const refresh = () => {
     const s = a.lastSave?.();
-    if (!s) setText(saved, 'Saves by itself every minute, and when you leave.');
+    if (!s) setText(saved, 'Saves by itself as you build, and when you leave.');
     else if (!s.ok) setText(saved, 'The last autosave failed. Copy a save code to be safe.');
     else if (s.where === 'memory')
       setText(saved, 'This browser does not keep saves here. Copy a save code before you leave.');

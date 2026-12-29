@@ -12,6 +12,8 @@ import { Stats } from './stats.js';
 import { Ops } from './ops.js';
 import { Boosters } from './boost.js';
 import { Orders } from './orders.js';
+import { Weather } from './weather.js';
+import { Relics } from './relics.js';
 import { serialize, restore } from './serialize.js';
 
 export { STATUS };
@@ -49,6 +51,8 @@ export class Game {
     this.orderBook = new Orders(this);
     this.stats = new Stats(this);
     this.ops = new Ops(this);
+    this.sky = new Weather(this);
+    this.wrecks = new Relics(this); this.wrecks.place();
     if (!blank) this.begin();
   }
 
@@ -69,6 +73,7 @@ export class Game {
 
   tick() {
     this.tickCount++;
+    this.sky.tick(this.tickCount);
     this.pow.update();
     this.boosters.update();
     this.belts.update(this.tickCount);
@@ -103,6 +108,12 @@ export class Game {
   get ordersDone() { return this.orderBook.done; }
   get skipReady() { return this.orderBook.skipReady; }
   skipOrder(i) { return this.orderBook.skip(i); }
+  get weather() { return this.sky.state; }
+  get relics() { return this.wrecks.list; }
+  /** Mark a relic as found, as when the player taps it. */
+  findRelic(id) { return this.wrecks.find(id); }
+  relicInfo(id) { return this.wrecks.info(id); }
+  salvage(id) { return this.wrecks.salvage(id); }
   goalProgress() { return this.lab.goalProgress(); }
 
   // ---- changing the world

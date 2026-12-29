@@ -7,6 +7,7 @@ import { itemsWindow } from './items.js';
 import { stockWindow } from './stock.js';
 import { blueprintsWindow } from './blueprints.js';
 import { missionsWindow } from './missions.js';
+import { milestonesWindow } from './milestones.js';
 import { menuWindow } from './menu.js';
 import { mapWindow } from '../minimap.js';
 
@@ -18,6 +19,7 @@ export const WINDOWS = {
   stock: stockWindow,
   blueprints: blueprintsWindow,
   missions: missionsWindow,
+  milestones: milestonesWindow,
   menu: menuWindow,
   map: mapWindow,
 };

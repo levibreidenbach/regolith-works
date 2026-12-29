@@ -27,7 +27,7 @@ void main(){
   if (near > 0.) { // close up: wind ripples in the hollows and grains of sand
     vec4 n2 = b.gbra;
     float rp = sin(dot(w, vec2(-.36, .93)) * 15. + n2.r * 9. + a.r * 14.), band = smoothstep(.49, .66, a.b * .4 + n2.g * .3 + a.r * .3);
-    col *= 1. + near * (.026 * rp * band + .05 * (n.b - .5)); col = mix(col, col * .80, near * smoothstep(.80, .84, n.g * .5 + n2.b * .5) * .5); col = mix(col, col * 1.12, near * smoothstep(.82, .86, n.r * .45 + n2.b * .55) * .6);
+    col *= 1. + near * (.026 * rp * band + .05 * (n.b - .5)); col = mix(col, col * .80, near * smoothstep(.74, .94, n.g * .5 + n2.b * .5) * .45); col = mix(col, col * 1.12, near * smoothstep(.75, .95, n.r * .45 + n2.b * .55) * .6);
   }
   vec2 warp = (b.rg - .5) * 1.2, q = (w + warp) / uWorld;
   vec4 f = texture(uField, q), up = texture(uField, q - vec2(.42, .5) / uWorld);

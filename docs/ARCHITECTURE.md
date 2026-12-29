@@ -31,7 +31,8 @@ Scale target: 20,000 belts + 3,000 machines at 60 fps drawing and under 6 ms per
   A placement that would join two networks holding different fluids is refused (reason 'fluids').
 - **Power**: pylons link automatically to pylons in link range; a building is on a network if any of its tiles is within `cover` tiles
   (square) of a pylon. Satisfaction = min(1, generated / wanted), all consumers on a network slow equally. Generators burn only what is
-  needed. Idle machines draw 5%. No batteries.
+  needed. Idle machines draw 5%. Sunlight is used first, then fuel, then batteries. Batteries fill only from solar power that nobody
+  wants, never from fuel, and lose nothing.
 - The **Core** accepts everything, at any rate. Above the cap the excess is thrown away (belts never block).
 - **Research** takes its cost from Core stock gradually (10 items/s of each kind, x(1+bonus.research)), queue up to 6.
 - **Ghosts**: placements the Core cannot afford yet can be queued; they build themselves, oldest first, when stock allows.
@@ -216,14 +217,34 @@ actions gains `setMusicVolume`, `getMusicVolume`.
 
     game.weather  { storm: 0..1 (strength now), phase: 'clear'|'warning'|'storm', left: seconds in this phase, dir: radians }
     events: {t:'storm', phase}
+    // src/sim/weather.js. 20 to 35 min from one storm to the next (sandbox 45 to 75), the last 60 s of it the warning. Storms last 90 to
+    // 150 s, 14 s of it rising and 20 s falling. left = Infinity until solar is researched. Solar gives 1 - 0.75 * storm of its output.
+    game.sky.force(sec)   // for tests: jump to `sec` seconds into the next storm (negative: before it)
 
 **Batteries** (BUILDINGS key `battery_bank`, kind `battery`, size 2, `store` kJ, `rate` kW) charge from spare power and cover shortfalls.
 
     powerNets values and game.power gain { stored, storage }   // kJ
+    // and { flow, sun }: kW into (+) or out of (-) the batteries, and the solar part of `capacity`. `made` is what consumers get, batteries
+    // included; `capacity` is what the generators could give now, without batteries. A bank's ent.progress is its charge 0..1, ent.active how
+    // hard it works, status WORKING (moving energy), IDLE (full, empty or not needed) or NO_POWER (no pylon). Its energy is lost on removal.
 
 **Relics.** Wrecks of earlier expeditions lie across the map, placed from the seed (never stored in terrain, so old saves get them too).
 
     game.relics  Array<{ id, kind, x, y, found: bool, taken: bool }>   // a relic is found when the player builds within 14 tiles or taps it
     game.salvage(id) -> { reward: {itemKey: n}, stat?, amount?, note } | null
-    events: {t:'relic', id, x, y}
+    events: {t:'relic', id, x, y}                // when found
+    game.findRelic(id) -> bool                   // the tap. x, y is the middle tile; the wreck covers about 2 tiles each way
+    game.relicInfo(id) -> { name, desc, reward, stat?, amount?, note }   // any time, also after salvage
+    // src/sim/relics.js exports RELIC_KINDS {kind: {name, desc}}, EPILOGUE (a line for the ending once the 'sign' is taken) and SIGHT.
+    // 18 relics, listed from the Core outwards: the notes tell one story in order of id. Salvaging an unfound relic finds it first.
+    // r.icon('relic', kind, px) draws one; '<kind>:taken' is the emptied wreck. RELIC_COLOR in src/render/relic-art.js is for maps.
+
+**Interface for all this.** `src/ui/storm.js` is the countdown in the top strip, `relics.js` the wreck panel, map marks and journal, `milestones.js` the
+milestones (dates kept in localStorage under `regolith.milestones`, over all normal games). `ports.js` labels the inputs and outputs of built-in
+blueprints until items arrive. `guide.js` returns `{ sel, spot, advice }`; a spot with a `site` {type, x, y, rot} shows a footprint that the building
+in hand snaps to. `stats.powerSeries()` samples also carry `charge` 0..1.
+
+**Weather and relics in the renderer** (src/render/weather.js, relic-art.js). `renderer.sky` eases game.weather into one full-screen pass over the
+factory and under the overlays: a front that crosses the view on the wind, streaming sheets, thicker edges, then lights drawn on top. `sky.wind`
+moves smoke and clouds. Found, unopened relics show as an amber diamond below zoom 15; unfound ones only blink.
     Relics never block building.

@@ -5,7 +5,8 @@ import { settings, remember } from './settings.js';
 const DRAG_PX = { mouse: 4, touch: 9 };
 const LONG_PRESS = 480;
 const EDGE = 46; // px from the edge at which dragging with a tool scrolls the map
-const EDGE_SPEED = 520; // px a second
+const EDGE_SPEED = 520; // px a second at full speed
+const EDGE_RAMP = 1.6; // seconds it takes to get there, so that a short nudge stays short
 
 export class Input {
   constructor(ui) {
@@ -84,6 +85,7 @@ export class Input {
       this.pointers.set(e.pointerId, p);
     }
     this.lead = p;
+    this.pushing = 0;
     ui.tools.mods = { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
     // Shift+drag selects from anywhere.
     if (!touch && p.button === 0 && e.shiftKey && !ui.tools.active) ui.tools.select({ kind: 'select' });
@@ -127,6 +129,7 @@ export class Input {
       this.mouse.x = e.clientX;
       this.mouse.y = e.clientY;
       this.mouse.over = true;
+      ui.dock.dodge(e.clientX, e.clientY);
       if (!p) {
         ui.setTouch(false);
         ui.tools.hover(e.clientX, e.clientY);
@@ -220,6 +223,9 @@ export class Input {
   /** Dragging a tool towards the edge moves the map. A drag that only starts near an edge does not. */
   scrollAtEdge(dt) {
     const { ui, lead: p } = this;
+    // A belt that has reached a building is where it should be. Do not carry the pointer past it.
+    const under = ui.tools.def?.kind === 'belt' && ui.tools.entityAtScreen(p.x, p.y);
+    if (under && under.size > 1) return;
     const f = ui.freeArea();
     const push = (v, from, lo, hi) => {
       const over = v < lo + EDGE ? v - lo - EDGE : v > hi - EDGE ? v - hi + EDGE : 0;
@@ -228,8 +234,13 @@ export class Input {
     };
     const ex = push(p.x, p.x0, 0, ui.width);
     const ey = push(p.y, p.y0, f.y, f.y + f.h);
-    if (!ex && !ey) return;
-    ui.camera.panPx(-ex * EDGE_SPEED * dt, -ey * EDGE_SPEED * dt);
+    if (!ex && !ey) {
+      this.pushing = 0;
+      return;
+    }
+    this.pushing = Math.min(EDGE_RAMP, (this.pushing || 0) + dt);
+    const v = EDGE_SPEED * dt * (0.25 + 0.75 * (this.pushing / EDGE_RAMP) ** 2);
+    ui.camera.panPx(-ex * v, -ey * v);
     ui.tools.drag(p.x, p.y);
   }
 

@@ -1,15 +1,26 @@
 // The active tool: building, box tools (remove, copy, cut, upgrade), pasting and launcher links.
 // Input feeds it screen positions; it keeps ui.view up to date and sends finished work to game.apply.
 import { BUILDINGS, ITEMS } from '../data.js';
-import { anchorFor } from '../geom.js';
-import { h, fill, gameIcon, setHidden, plural, rate, lower } from './dom.js';
+import { anchorFor, outPort } from '../geom.js';
+import { h, fill, gameIcon, setHidden, plural, rate, lower, manyOf } from './dom.js';
+import { pylonsLinked } from '../sim/power-layout.js';
 import * as P from './plan.js';
 import * as BP from './blueprint.js';
 import { Selection } from './select.js';
+import { Ports } from './ports.js';
+import { towardsCore } from './guide.js';
+import { settings } from './settings.js';
+import { recipesFor } from './ratios.js';
 
 const BOX = { remove: 'Remove', copy: 'Copy', cut: 'Cut', upgrade: 'Upgrade' };
-const WANTS_POWER = new Set(['drill', 'machine', 'pump', 'launcher']);
+const WANTS_POWER = new Set(['drill', 'machine', 'pump', 'launcher', 'generator', 'battery']);
 const EMPTY = new Set();
+/** Until this goal is reached, drills and smelters turn to face the Core unless the player turns them. */
+const LAST_AUTO_TURN = 5;
+/** Kinds of building that take items in. Pointing an output at anything else gets nowhere. */
+const TAKES_ITEMS = new Set(
+  'core annex belt bridge splitter sorter overflow container launcher machine generator'.split(' '),
+);
 
 export class Tools {
   constructor(ui) {
@@ -27,6 +38,7 @@ export class Tools {
     this.reticle = h('div.reticle', { hidden: true }, h('i'), h('i'), h('i'), h('i'));
     this.mods = {}; // shift / ctrl at the last press
     this.sel = new Selection(this);
+    this.ports = new Ports(ui);
     ui.root.append(this.reticle, this.label);
   }
   get game() {
@@ -44,11 +56,14 @@ export class Tools {
     this.sel.reset();
     this.active = tool;
     this.start = this.entrance = null;
+    this.turned = false;
+    this.tail = null; // where the last belt drag ended
     this.key = '';
     if (tool) {
       this.ui.sound('click');
       this.ui.windows.closeAll();
       if (tool.kind !== 'link') this.ui.inspector.close();
+      this.ui.relics.close();
       // On touch there is no hovering pointer, so show the ghost mid-screen until the first tap.
       if (this.ui.touch) {
         const f = this.ui.freeArea();
@@ -57,6 +72,11 @@ export class Tools {
       if (this.screen) this.at = this.ui.camera.toWorld(this.screen.x, this.screen.y);
     }
     this.refresh();
+    // That ghost is only there to show what is in hand. Where it does not fit it would just look like a mistake.
+    if (tool?.kind === 'build' && this.ui.touch && this.plan?.bad) {
+      this.at = null;
+      this.refresh();
+    }
     this.ui.onToolChange();
   }
   toggle(tool) {
@@ -64,7 +84,14 @@ export class Tools {
   }
   build(type, rot, cfg) {
     this.rot = rot ?? this.rot;
-    this.select({ kind: 'build', type, cfg });
+    this.select({ kind: 'build', type, cfg: cfg || this.onlyChoice(BUILDINGS[type]) });
+    this.turned = rot !== undefined;
+  }
+  /** A machine that can only make one thing so far is set to it from the start. */
+  onlyChoice(def) {
+    if (def.kind !== 'machine' || def.cat === 'smelt') return undefined;
+    const list = recipesFor(this.game, def);
+    return list.length === 1 ? { recipe: list[0].key } : undefined;
   }
   paste(bp) {
     this.clip = bp;
@@ -136,7 +163,10 @@ export class Tools {
     } else if (t.kind === 'build') {
       if (this.start?.moved && this.start.axis)
         this.start.axis = this.start.axis === 'h' ? 'v' : 'h'; // mid-drag, R swaps which way the bend goes
-      else this.rot = (this.rot + d + 4) % 4;
+      else {
+        this.rot = (this.rot + d + 4) % 4;
+        this.turned = true;
+      }
     } else return false;
     this.ui.sound('rotate');
     this.key = '';
@@ -254,9 +284,28 @@ export class Tools {
   anchor() {
     const t = this.active,
       p = this.at;
-    if (t?.kind === 'build') return anchorFor(p.x, p.y, this.def.size);
+    if (t?.kind === 'build') {
+      const a = anchorFor(p.x, p.y, this.def.size);
+      return this.suggested(a) || a;
+    }
     if (t?.kind === 'paste') return { x: Math.round(p.x - t.bp.w / 2), y: Math.round(p.y - t.bp.h / 2) };
     return { x: Math.floor(p.x), y: Math.floor(p.y) };
+  }
+  /** Close to the place the guide points at, the building in hand jumps to it. A row being dragged does not. */
+  suggested(a) {
+    const site = this.ui.guide?.spot?.site;
+    if (!site || site.type !== this.active.type || this.turned) return null;
+    const near = (q) => Math.abs(q.x - site.x) <= 1 && Math.abs(q.y - site.y) <= 1;
+    if (!near(a) || (this.start && !near(this.start))) return null;
+    return { x: site.x, y: site.y };
+  }
+  /** While the first goals are on, a drill or smelter faces the Core until the player turns it. */
+  turnToCore(a) {
+    const { def, game } = this;
+    if (this.turned || this.start?.moved || !settings.guide) return;
+    const helps = (def.kind === 'drill' || def.cat === 'smelt') && game.goal < LAST_AUTO_TURN;
+    if (this.suggested(a)) this.rot = this.ui.guide.spot.site.rot;
+    else if (helps) this.rot = towardsCore(game, a.x, a.y, def.size);
   }
   refresh() {
     const v = this.ui.view,
@@ -305,6 +354,7 @@ export class Tools {
     v.hover = e ? e.id : 0;
   }
   planBuild(a) {
+    this.turnToCore(a);
     const g = this.game,
       t = this.active,
       def = this.def,
@@ -327,7 +377,8 @@ export class Tools {
         plan = P.planTunnel(g, t.type, s, a, this.rot);
         if (plan.items.length === 1 && !plan.bad) plan.note = 'Entrance';
       }
-    } else if (def.kind === 'belt') plan = P.planBelt(g, t.type, s, a, axis, this.rot);
+    } else if (def.kind === 'belt')
+      plan = P.planBelt(g, t.type, s, a, axis, this.rot, s.x === this.tail?.x && s.y === this.tail?.y);
     else if (def.kind === 'pipe' && def.size === 1) plan = P.planPipe(g, t.type, s, a, axis);
     else if (def.kind === 'pylon') plan = P.planPylons(g, t.type, s, a, axis, this.rot);
     else plan = P.planRow(g, t.type, s, a, this.rot, t.cfg);
@@ -344,20 +395,41 @@ export class Tools {
     const lines = [],
       placed = plan.items.filter((i) => i.ok);
     if (bad) lines.push({ text: plan.note || P.REASONS[bad.reason] || 'Cannot go here', bad: true });
-    else if (plan.note) lines.push({ text: plan.note });
+    else if (plan.note) lines.push({ text: plan.note, bad: plan.loose });
     if (!bad && plan.items.length === 1) {
       const it = plan.items[0];
       if (def.kind === 'drill') {
         const y = P.drillYield(g, it.type, it.x, it.y);
         if (y) lines.push({ text: `${ITEMS[y.item].name}, ${rate(y.perSec * 60)} a minute` });
       }
-      if (def.power && WANTS_POWER.has(def.kind) && !P.isPowered(this.ui.census.pylons, it.x, it.y, def.size))
-        lines.push({ text: 'No pylon reaches here yet' });
+      const wall = this.facing(it, def);
+      if (wall) lines.push({ text: `Its output faces a ${lower(wall.name)}. R turns it`, bad: true });
+      if (WANTS_POWER.has(def.kind) && (def.power || !def.cat) && def.key !== 'drill1') {
+        const first = def.kind === 'generator' && !this.ui.census.pylons.length; // pylons come after it
+        if (!first && !P.isPowered(this.ui.census.pylons, it.x, it.y, def.size))
+          lines.push({ text: 'No pylon reaches here yet' });
+      }
+      if (def.kind === 'pylon' && this.standsAlone(it, def))
+        lines.push({ text: 'Too far from the other pylons to link', bad: true });
     } else if (placed.length > 1)
       lines.push({
         text: this.isLine(def) ? plural(placed.length, 'tile') : `${placed.length} × ${lower(def.name)}`,
       });
     return { lines, cost: this.costChips(placed) };
+  }
+  /** A pylon that would link to none of those already there. */
+  standsAlone(it, def) {
+    const { pylons } = this.ui.census;
+    const here = { type: it.type, x: it.x, y: it.y, size: def.size };
+    return pylons.length > 0 && !it.replaces?.length && !pylons.some((p) => pylonsLinked(p, here));
+  }
+  /** What stands in front of the output and takes nothing, or null. */
+  facing(it, def) {
+    if (def.kind !== 'drill' && def.kind !== 'machine') return null;
+    const p = outPort(it.x, it.y, def.size, it.rot);
+    const e = P.entityAt(this.game, p.x, p.y);
+    const other = e && BUILDINGS[e.type];
+    return other && !TAKES_ITEMS.has(other.kind) ? other : null;
   }
   isLine(def) {
     return def.kind === 'belt' || (def.kind === 'pipe' && def.size === 1);
@@ -379,6 +451,7 @@ export class Tools {
       items.push(P.check(g, it));
     }
     const bad = items.filter((i) => !i.ok);
+    const fresh = items.filter((i) => !i.same);
     this.plan = { items, bad: bad.length, note: null };
     this.showGhosts(items);
     this.ui.view.box = null;
@@ -392,8 +465,8 @@ export class Tools {
             : `${bad.length} of ${items.length} will not fit. ${P.REASONS[bad[0].reason] || ''}`,
         bad: true,
       });
-    else lines.push({ text: items.length ? plural(items.length, 'building') : 'Already built here' });
-    this.setLabel({ lines, cost: this.costChips(items.filter((i) => i.ok && !i.same)) });
+    else lines.push({ text: fresh.length ? plural(fresh.length, 'building') : 'Already built here' });
+    this.setLabel({ lines, cost: this.costChips(fresh.filter((i) => i.ok)) });
   }
   planBox(a) {
     const g = this.game,
@@ -452,7 +525,12 @@ export class Tools {
     let text = flies ? 'Pick the airfield to fly to' : 'Tap the launcher to throw to',
       bad = false,
       ok = false;
-    if (e && e.id !== from.id && BUILDINGS[e.type].kind === 'launcher' && !BUILDINGS[e.type].flies === !flies) {
+    if (
+      e &&
+      e.id !== from.id &&
+      BUILDINGS[e.type].kind === 'launcher' &&
+      !BUILDINGS[e.type].flies === !flies
+    ) {
       const d = Math.hypot(e.x - from.x, e.y - from.y);
       ok = d <= range;
       bad = !ok;
@@ -514,8 +592,10 @@ export class Tools {
         if (!e?.link) this.entrance = { x: it.x, y: it.y, rot: it.rot }; // the sim may have paired it already as the exit of an older entrance
       } else this.rot = items[0].rot;
       this.ui.onToolChange();
-    } else if (def.kind === 'belt' && items.length > 1) {
-      this.rot = items[items.length - 1].rot;
+    } else if (def.kind === 'belt') {
+      this.tail = items[items.length - 1];
+      if (items.length < 2) return;
+      this.rot = this.tail.rot;
       this.ui.onToolChange();
     }
   }
@@ -588,6 +668,8 @@ export class Tools {
     this.refresh();
   }
   placeItems(items) {
+    const bp = this.active?.kind === 'paste' ? this.active.bp : null;
+    if (bp?.ports) this.ports.keep(bp, this.anchor());
     const r = this.apply(
       BP.buildOrder(items).map((i) =>
         i.same
@@ -599,7 +681,7 @@ export class Tools {
     if (r.queued) {
       const short = [...P.planCost(this.game, items)]
         .filter(([id, n]) => this.game.stock[id] < n)
-        .map(([id]) => lower(ITEMS[id].name))
+        .map(([id]) => manyOf(ITEMS[id].key))
         .slice(0, 2);
       this.ui.toasts.show(
         `Queued ${plural(r.queued, 'building')}. ${r.queued === 1 ? 'It builds' : 'They build'} once the Core has ${short.length ? 'more ' + short.join(' and ') : 'the materials'}.`,
@@ -613,6 +695,7 @@ export class Tools {
     const r = this.game.apply(ops, { ghosts: true });
     this.ui.history.push(r.inverse);
     this.ui.sound(r.done || r.queued ? sound : 'error');
+    this.ui.guide.wait = 0; // point at the next thing straight away
     return r;
   }
 

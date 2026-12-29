@@ -10,9 +10,8 @@ function niceTop(v) {
   return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].map((k) => k * unit).find((k) => k >= v);
 }
 
-/** series: arrays of numbers, oldest first. names: their labels. unit: turns a number into text. */
-export function chart(series, names, unit = rate) {
-  const top = niceTop(Math.max(1, ...series.flat()) * 1.05);
+/** series: arrays of numbers, oldest first. names: their labels. unit: turns a number into text. top: the top of the scale. */
+export function chart(series, names, unit = rate, top = niceTop(Math.max(1, ...series.flat()) * 1.05)) {
   const line = (values, i) => {
     const step = W / Math.max(1, values.length - 1);
     const points = values.map((v, k) => `${(k * step).toFixed(1)} ${(H - (v / top) * H).toFixed(1)}`);
