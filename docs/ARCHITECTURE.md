@@ -1,0 +1,174 @@
+# Architecture
+
+Regolith Works is a top-down 2D factory game on a red planet. Plain ES modules, no dependencies, no build step.
+Runs from any static host (GitHub Pages, a claude.ai artifact) and must work on a phone (touch) and a desktop.
+Scale target: 20,000 belts + 3,000 machines at 60 fps drawing and under 6 ms per simulation tick on a laptop.
+
+## Files
+
+    index.html, style.css     page shell and all styling
+    src/data.js, src/geom.js  content tables and port geometry (the source of truth; read these first)
+    src/main.js               boot, fixed-step loop, wiring
+    src/sim/*.js              simulation. No DOM, no Date.now, deterministic. Runs in Node.
+    src/render/*.js           WebGL2 drawing and the icon atlas
+    src/ui/*.js               HUD, panels, tools, mouse + touch + keyboard input
+    src/audio.js, src/save.js sound, persistence
+    tests/*.test.js           node --test
+
+## Rules of play
+
+- No player character; the camera flies freely. Everything built is paid from Core stock (refund 100% on removal).
+- **Belts** are one lane, 4 slots a tile. A belt accepts from behind and from both sides. It is a curve when its only
+  feeder is one side. Machines never need inserters: a belt pointing into any side of a building inserts what the building accepts.
+- **Outputs** leave through one port at the centre of the building's front (`outPort` in geom.js) into a belt, or directly into a
+  building that accepts the item (drill -> smelter -> Core works with no belts).
+- A machine accepts only ingredients of its recipe, up to max(2x recipe, enough for 2 s of work) each. Smelters have no fixed recipe unless the
+  player sets one: they pick the unlocked recipe the arriving items complete (steel must be set by hand, since iron plate is also a product).
+  If a machine's output buffer holds 2 crafts' worth it pauses (status 'full').
+- **Fluids**: touching pipes/tanks/pipe-tunnel ends form a network holding one fluid, amounts pooled. Machines and pumps push fluid out through
+  any pipe touching their FRONT side, and pull each input fluid from any network touching their OTHER three sides that holds that fluid.
+  Pipe tunnel ends connect to neighbouring pipes on the side opposite `rot`, and to their partner.
+  A placement that would join two networks holding different fluids is refused (reason 'fluids').
+- **Power**: pylons link automatically to pylons in link range; a building is on a network if any of its tiles is within `cover` tiles
+  (square) of a pylon. Satisfaction = min(1, generated / wanted), all consumers on a network slow equally. Generators burn only what is
+  needed. Idle machines draw 5%. No batteries.
+- The **Core** accepts everything, at any rate. Above the cap the excess is thrown away (belts never block).
+- **Research** takes its cost from Core stock gradually (10 items/s of each kind, x(1+bonus.research)), queue up to 6.
+- **Ghosts**: placements the Core cannot afford yet can be queued; they build themselves, oldest first, when stock allows.
+- **Launchers**: A links to B within range. A fills a batch, then throws it (flight time = distance/12 s). One capsule in flight per launcher.
+  The receiver holds up to 2 batches and passes them out of its front.
+- **Sandbox mode**: everything unlocked, building free.
+
+## Game API (src/sim/game.js) — the contract between modules
+
+    import { Game } from './sim/game.js'
+    const game = new Game({ seed: 12345, mode: 'normal' | 'sandbox' })
+    game.tick()                       // advance 1/30 s
+
+### World state (read-only for render/ui)
+
+    game.W, game.H                    // = WORLD
+    game.terrain  Uint8Array(W*H)     // TERRAIN.*     index = y*W + x
+    game.ore      Uint8Array(W*H)     // index into ORES
+    game.grid     Int32Array(W*H)     // entity id on that tile, 0 = empty
+    game.ents     Array<Entity|null>  // by id; ids start at 1 and are reused
+    game.tickCount
+    game.version                      // +1 whenever any entity is added, removed or changes rot/type/recipe/curve
+    game.dirtyChunks  Set<int>        // chunk index cy*(W/32)+cx touched since the renderer last cleared it (32x32-tile chunks)
+
+Entity (plain object, all fields always present so shapes stay monomorphic):
+
+    { id, type,            // index into BUILDINGS
+      x, y, size, rot,     // top-left tile, footprint, 0..3
+      status,              // STATUS.*
+      recipe,              // recipe index or -1
+      auto,                // smelter choosing its own recipe
+      filter,              // item id for sorter/unloader, else 0
+      progress,            // 0..1 of current craft / drill cycle / fuel left / launcher flight
+      active,              // 0..1 how hard it worked last tick (drives animation)
+      inv,                 // Int32Array[itemId] or null: input side
+      out,                 // Int32Array[itemId] or null: output side
+      fluidIn,             // {fluidId: amount} or null (small internal buffers)
+      net, pnet,           // fluid network id or 0, power network id or 0
+      link,                // partner id: tunnel exit/entrance, launcher target, or 0
+      bend,                // belts: 0 straight, 1 fed from its left side only, 2 fed from its right side only (relative to travel)
+      isExit               // tunnels: true for the exit end
+    }
+
+    STATUS = { WORKING:0, IDLE:1 (no input), FULL:2, NO_POWER:3, NO_RECIPE:4, LOW_POWER:5, NO_FUEL:6, NO_ORE:7, NO_LINK:8 }   // exported from src/sim/game.js
+
+Belt contents, typed arrays that grow (always read them through `game.` each frame), indexed by entity id. Used by belts and tunnel entrances/exits
+(visible halves only; items under ground are not drawn), splitters, sorters, overflow gates:
+
+    game.beltN    Uint8Array[id]        // number of items, 0..4
+    game.beltItem Uint8Array[id*4+k]    // item id; k = 0 is the item nearest the exit
+    game.beltPos  Float32Array[id*4+k]  // 0 = entering edge, 1 = leaving edge
+    game.beltMove Float32Array[id*4+k]  // how far it moved in the last tick; draw at pos - (1-alpha)*move for smooth motion
+    game.beltFrom Uint8Array[id*4+k]    // side it entered by: 0 behind, 1 left, 2 right. Side items on a non-curved belt
+                                        // travel in from the side for pos < 0.5, then along the belt.
+
+    game.stock  Float64Array[itemId]    // Core contents
+    game.coreCap                        // number
+    game.core                           // the Core entity
+    game.capsules  Array<{from,to,item,n,t}>  // t 0..1 flight progress
+    game.nets      Map<id,{fluid,amount,volume}>
+    game.powerNets Map<id,{made,wanted,capacity,sat}>  // kW
+    game.power     {made,wanted,capacity}  // totals
+    game.ghosts    Map<tileIndex, {type,x,y,rot,cfg}>  // keyed by top-left tile
+
+### Progress
+
+    game.unlocked        Set<buildingId>;  game.recipesUnlocked Set<recipeIndex>
+    game.techLevel       Uint16Array[techId]        // times researched
+    game.research        {queue:[techId], paid:{itemId:n}}   // queue[0] is active
+    game.techCost(id)    -> {itemId: n} for the next level;  game.techState(id) -> 'done'|'available'|'locked'|'queued'
+    game.queueTech(id), game.unqueueTech(id)
+    game.bonus           {mining,smelting,crafting,chem,coreCap,research,power}
+    game.goal            index into GOALS (= GOALS.length when finished);  game.goalProgress() -> {have, need}
+    game.launches, game.delivered Float64Array[itemId] (total received by Core)
+    game.stats.rate(itemId, 'made'|'used'|'core', windowSec=60) -> per minute
+    game.stats.series(itemId, 'made'|'used') -> last 60 samples, 10 s apart, per minute
+    game.stats.powerSeries() -> [{made,wanted}] same spacing
+
+### Changing the world — everything goes through ops, so undo, blueprints and ghosts are free
+
+    game.canPlace(type, x, y, rot) -> { ok, reason, replaces:[ids] }
+        // reason: 'blocked'|'terrain'|'ore'|'water'|'bounds'|'fluids'|'locked'|'cost'|null. Same-family placement is ok (upgrade, keeps contents+config).
+        // Belts, junctions and tunnels (all size-1 logistics) may also replace each other.
+    game.apply(ops, {ghosts:true}) -> { done, failed, queued, inverse }
+        // ops: {op:'place', type, x, y, rot, cfg?}      cfg: {recipe?: recipeKey|null, filter?: itemId, linkDx?, linkDy?}
+        //      {op:'remove', x, y}                      any tile of the building; also cancels a ghost
+        //      {op:'config', x, y, cfg}                 set recipe / filter / launcher link
+        //      {op:'rotate', x, y, rot}
+        // inverse is an ops array that undoes what was done. With ghosts:true unaffordable placements become ghosts.
+        // The Core cannot be removed.
+        // Removing puts items inside back into Core stock.
+    game.accepts(id, itemId) -> bool
+
+    game.events  Array   // sim pushes, main drains every frame: {t:'built'|'removed'|'research'|'goal'|'launch'|'unlock'|'win', id?, x?, y?}
+
+### Save
+
+    game.serialize() -> plain JSON-safe object with v:1;  Game.load(obj) -> Game      // compact; belts must survive exactly
+    src/save.js:  autosave(game), loadLatest(), exportCode(game) -> Promise<string>, importCode(string) -> Promise<Game>, clearSave(), slots
+
+### World generation (src/sim/worldgen.js)
+
+    generate(seed) -> { terrain, ore, core:{x,y} }   // Core 5x5 centred at (256,256); its 24-tile surroundings are clear ground
+
+## Renderer API (src/render/renderer.js)
+
+    const r = new Renderer(canvas, game)       // throws if WebGL2 is missing
+    r.setGame(game)
+    r.resize(cssW, cssH, dpr)
+    r.draw(cam, alpha, view, timeSec)
+        cam  = { x, y, zoom }                  // world tile at screen centre; zoom = CSS px per tile, 3..96
+        view = { ghosts: [{type,x,y,rot,ok}],  // placement previews
+                 hover: id|0, selected: Set<id>, box: {x0,y0,x1,y1}|null,
+                 overlay: 'none'|'power'|'fluid'|'status',  // status = recipe icons and problem badges ("alt mode")
+                 grid: bool }
+    r.icon(kind, id, px) -> HTMLCanvasElement  // kind 'item'|'fluid'|'building'; cached; for UI use
+    r.stats -> { sprites, drawCalls }
+
+## UI API (src/ui/ui.js)
+
+    const ui = new UI({ root, canvas, game, renderer, cam, actions })
+    ui.view        // the view object passed to r.draw
+    ui.setGame(game)
+    ui.update(dt, timeSec)   // every frame: camera motion, refresh HUD (DOM text at most 5x a second)
+    ui.onEvent(ev)           // game events -> toasts, tutorial
+    actions = { setSpeed(0|1|2|4), getSpeed(), save(), exportCode(), importCode(str), newGame({seed,mode}), sound(name), setVolume(v), getVolume() }
+
+## Audio (src/audio.js)
+
+    audio.play(name)  // 'place','remove','click','error','research','goal','launch','rotate','open','close'
+    audio.setVolume(0..1), audio.getVolume(), audio.unlock() (call from first pointerdown)
+    audio.ambience(level)  // 0..1 soft factory hum
+
+## Look
+
+Flat, rounded, softly shaded shapes. Light from the top left; every building casts one short soft shadow to the lower right.
+Ground: Martian clay #c4846a with slightly darker/lighter dunes. Lakes: teal brine #2f9fb0 with pale shores. Rock: #8f5546.
+Belts: aubergine #3a3042 bed, lighter rails, moving chevrons. Machines: warm white #f3ece4 bodies with one accent colour per family.
+UI: aubergine panels #2a2130, text #f6f1ee, action colour teal #37c9bd, warning #ff7a59. Font: "Outfit" (Google Fonts) with system fallback.
+No emoji, no neon glow, no tracked capitals.

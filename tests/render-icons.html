@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>Regolith Works: icon sheet</title>
+<style>body{margin:0;background:#c4846a;font:11px sans-serif;color:#2a2130;padding:8px}div.r{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}figure{margin:0;text-align:center}.d{background:#3a3042;color:#eee;padding:6px;border-radius:8px}</style>
+<div class="r" id="b"></div><div class="r d" id="i"></div><div class="r d" id="s"></div><div class="r" id="m"></div>
+<script type="module">
+import { BUILDINGS, ITEMS, FLUIDS } from '../src/data.js';
+import { icon, buildAtlas } from '../src/render/atlas.js';
+const put = (el, k, id, px, name) => { const f = document.createElement('figure'); f.append(icon(k, id, px, 1)); if (name) f.append(document.createElement('br'), name); document.getElementById(el).append(f); };
+BUILDINGS.forEach((b, i) => put('b', 'building', i, b.size === 1 ? 70 : b.size === 2 ? 110 : b.size > 3 ? 190 : 140, b.key));
+ITEMS.forEach((d, i) => d && put('i', 'item', i, 58, d.key)); FLUIDS.forEach((d, i) => d && put('i', 'fluid', i, 58, d.key));
+ITEMS.forEach((d, i) => d && put('s', 'item', i, 20)); BUILDINGS.forEach((b, i) => put('m', 'building', i, 32));
+const t = performance.now(); const a = buildAtlas(+(new URLSearchParams(location.search).get('S') || 128), 4096); a.canvas.getContext('2d').getImageData(0, 0, 1, 1);
+console.log('atlas', a.canvas.width, a.canvas.height, Math.round(performance.now() - t) + ' ms'); window.done = 1;
+</script>

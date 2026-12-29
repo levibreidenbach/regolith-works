@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2a2130">
+<title>Regolith Works</title>
+<meta name="claude:search" content="A 2D factory-building game set on a red planet. Place drills, belts, smelters and assemblers, research new technology and work up to launching a rocket. Flat, colourful top-down graphics with touch and keyboard controls. An automation or conveyor belt game.">
+<meta name="description" content="Build a factory on a red planet and launch a rocket. Runs in the browser on phones and computers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" aria-label="Factory"></canvas>
+<div id="ui"></div>
+<div id="boot">
+  <h1>Regolith Works</h1>
+  <p class="boot-wait">Surveying the landing site</p>
+  <p class="boot-fail">This game needs WebGL2, which this browser does not offer or has switched off. Try a current version of Chrome, Firefox, Safari or Edge. If you opened the file directly, run it from a web server instead.</p>
+</div>
+<script nomodule>document.body.classList.add('failed')</script>
+<script>if (location.protocol === 'file:') document.body.classList.add('failed')</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

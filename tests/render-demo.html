@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Regolith Works: renderer demo</title><meta name="viewport" content="width=device-width">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#2a2130}canvas{width:100%;height:100%;display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// ?mode=stress&z=24&x=256&y=256&ov=power&dpr=2&ghost=1&hold=1   drag to pan, wheel to zoom
+import { Renderer } from '../src/render/renderer.js'; import { demo, stress } from './render-mock.js'; import { B } from '../src/data.js';
+const q = new URLSearchParams(location.search), game = q.get('mode') === 'stress' ? stress() : demo(), cam = { x: +(q.get('x') || 256), y: +(q.get('y') || 256), zoom: +(q.get('z') || 24) };
+const t0 = performance.now(), r = new Renderer(document.getElementById('c'), game); console.log('boot', Math.round(performance.now() - t0) + ' ms');
+const g = q.get('ghost'), view = { ghosts: g ? [...[0, 1, 2].map((i) => ({ type: B.belt1, x: 264 + i, y: 253, rot: 0, ok: true })), { type: B.belt1, x: 267, y: 253, rot: 1, ok: true }, { type: B.assembler1, x: 244, y: 248, rot: 0, ok: false }, { type: B.pylon, x: 268, y: 251, rot: 0, ok: true }] : [], hover: g ? 1 : 0, selected: new Set(g ? [20, 60, 61] : []), box: g ? { x0: 246, y0: 260, x1: 251, y1: 268 } : null, overlay: q.get('ov') || 'none', grid: !!g };
+const size = () => r.resize(innerWidth, innerHeight, +(q.get('dpr') || devicePixelRatio)); size(); addEventListener('resize', size);
+addEventListener('pointermove', (e) => { if (e.buttons) { cam.x -= e.movementX / cam.zoom; cam.y -= e.movementY / cam.zoom; } }); addEventListener('wheel', (e) => { cam.zoom = Math.min(96, Math.max(3, cam.zoom * Math.exp(-e.deltaY * 0.0015))); });
+Object.assign(window, { r, game, view, cam, ms: [], frame(t, a = 0) { r.draw(cam, a, view, t); window.ms.push(r.stats.cpuMs); } });
+if (game.sources) for (let i = 0; i < 400; i++) game.tick();
+let last = 0, acc = 0; const loop = (n) => { const dt = Math.min(0.1, (n - last) / 1000); last = n; acc += dt; while (acc >= 1 / 30) { if (game.sources) game.tick(); else game.tickCount++; acc -= 1 / 30; } window.frame(n / 1000, acc * 30); requestAnimationFrame(loop); };
+if (!q.get('hold')) requestAnimationFrame(loop); window.ready = 1;
+</script>
