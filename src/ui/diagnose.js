@@ -49,6 +49,14 @@ export function deadEnd(game, e, d) {
 function blockedBy(game, e, d) {
   const otherwise = 'Lead it away from the arrow side, or use it up faster.';
   if (d.kind !== 'drill' && d.kind !== 'machine') return otherwise;
+  const made = Object.keys(RECIPES[e.recipe]?.fout || {})[0];
+  if (made) {
+    const nets = (game.rt[e.id]?.pout || []).map((q) => game.fluids.nets.get(q.net)).filter(Boolean);
+    if (!nets.length) return 'Put a pipe against the side its arrow points to.';
+    if (nets.every((n) => n.fluid !== F[made] && (n.amount > 1e-9 || RECIPES[e.recipe].fin[FLUIDS[n.fluid]?.key])))
+      return `The pipe at its arrow side carries ${lower(FLUIDS[nets[0].fluid].name)}. Give the ${lower(nameOf(made))} a pipe of its own there.`;
+    return 'The pipes are full. Add a tank, or use it up faster.';
+  }
   const p = outPort(e.x, e.y, e.size, e.rot);
   const other = game.ents[game.grid?.[p.y * game.W + p.x]];
   if (!other) return 'Nothing is there to take it. Put a belt or another building at its arrow.';
@@ -79,7 +87,7 @@ export function explain(game, e) {
       return [
         `Waiting for ${listOf(missing)}`,
         missing.every((k) => F[k])
-          ? 'Pipe it in from any side but the front.'
+          ? 'Pipe it in from any side.'
           : 'Bring more of it in from any side.',
       ];
     }

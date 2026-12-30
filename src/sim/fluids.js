@@ -97,11 +97,12 @@ export class Fluids {
     this.torn.clear();
   }
 
-  /** Pipes touching a building: its front takes what it makes, the other three sides supply it. */
+  /** Pipes touching a building: any of them may supply it, those at its front also take what it makes. */
   ports(e) {
     const front = this.around(e.x, e.y, e.size, e.rot), rest = [];
     for (let d = 1; d < 4; d++) for (const p of this.around(e.x, e.y, e.size, (e.rot + d) & 3)) if (!rest.includes(p)) rest.push(p);
-    return { front, rest };
+    for (const p of front) if (!rest.includes(p)) rest.push(p);
+    return { front, all: rest };
   }
   /** Called before machines take anything. When a fluid is short everyone gets the same share, not just the oldest machines. */
   ration() { for (const n of this.nets.values()) { n.share = n.asked > n.amount ? n.amount / n.asked : 1; n.asked = 0; } }
@@ -131,11 +132,12 @@ export class Fluids {
     }
     return got;
   }
-  push(rt, fluid, amount) {
+  /** `needs`: what the building runs on. A supply line that has run dry for a moment stays a supply line. */
+  push(rt, fluid, amount, needs) {
     let sent = 0;
     for (const p of rt.pout) {
       const n = this.nets.get(p.net);
-      if (!n || (n.fluid !== fluid && n.amount > DRY)) continue;
+      if (!n || (n.fluid !== fluid && (n.amount > DRY || needs?.includes(n.fluid)))) continue;
       const put = Math.min(n.volume - n.amount, amount - sent);
       if (put <= 0) continue;
       n.fluid = fluid; n.amount += put; sent += put;

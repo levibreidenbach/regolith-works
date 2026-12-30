@@ -26,7 +26,8 @@ Scale target: 20,000 belts + 3,000 machines at 60 fps drawing and under 6 ms per
   player sets one: they pick the unlocked recipe the arriving items complete (steel must be set by hand, since iron plate is also a product).
   If a machine's output buffer holds 2 crafts' worth it pauses (status 'full').
 - **Fluids**: touching pipes/tanks/pipe-tunnel ends form a network holding one fluid, amounts pooled. Machines and pumps push fluid out through
-  any pipe touching their FRONT side, and pull each input fluid from any network touching their OTHER three sides that holds that fluid.
+  any pipe touching their FRONT side, and pull each input fluid from any network touching ANY side that holds that fluid. A machine
+  never pushes into a line that last held one of its own inputs, even when that has run dry.
   Pipe tunnel ends connect to neighbouring pipes on the side opposite `rot`, and to their partner.
   A placement that would join two networks holding different fluids is refused (reason 'fluids').
 - **Power**: pylons link automatically to pylons in link range; a building is on a network if any of its tiles is within `cover` tiles

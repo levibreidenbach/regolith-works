@@ -288,7 +288,7 @@ async function newGame(ui) {
 // ---------------------------------------------------------------- settings
 
 /** Raised with every release, so that a player can tell whether the page is up to date. */
-const VERSION = '3.3';
+const VERSION = '3.4';
 
 function settingsView(ui) {
   const a = ui.actions;

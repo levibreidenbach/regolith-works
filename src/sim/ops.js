@@ -217,7 +217,7 @@ export class Ops {
   relink(e) {
     const g = this.game, kind = BUILDINGS[e.type].kind, rt = g.rt[e.id];
     if (g.belts.kind[e.id] || HAS_OUTPUT.has(kind)) g.belts.relink(e);
-    if (kind === 'machine' || kind === 'pump' || kind === 'generator') { const p = g.fluids.ports(e); rt.pout = p.front; rt.pin = p.rest; }
+    if (kind === 'machine' || kind === 'pump' || kind === 'generator') { const p = g.fluids.ports(e); rt.pout = p.front; rt.pin = p.all; }
     if (kind === 'unloader') rt.src = [0, 1, 2, 3].map((d) => this.locate(e.x + DX[d], e.y + DY[d])).map((o) => (o && BUILDINGS[o.type].kind === 'annex' && g.rt[o.id].linked ? g.core : o)).filter((o) => o && (o === g.core || BUILDINGS[o.type].kind === 'container'));
   }
   neighbours(e) {

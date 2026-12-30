@@ -177,7 +177,7 @@ export class Machines {
       const f = c.fluidIn[k], full = Math.max(2 * c.fluidInN[k], 2 * TPS * rt.rate * c.fluidInN[k]), have = e.fluidIn[f];
       if (have < full) e.fluidIn[f] += g.fluids.draw(rt, f, full - have);
     }
-    if (c.fluidOut && e.fluidOut[c.fluidOut] > 0) e.fluidOut[c.fluidOut] -= g.fluids.push(rt, c.fluidOut, e.fluidOut[c.fluidOut]);
+    if (c.fluidOut && e.fluidOut[c.fluidOut] > 0) e.fluidOut[c.fluidOut] -= g.fluids.push(rt, c.fluidOut, e.fluidOut[c.fluidOut], c.fluidIn);
 
     if (!rt.crafting) {
       const full = this.isFull(e, rt, c);
