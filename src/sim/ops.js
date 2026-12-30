@@ -382,15 +382,35 @@ export class Ops {
     return this.configure(e, cfg) ? { inverse: [{ op: 'config', x, y, cfg: was }] } : { fail: this.game.missions.has(cfg.recipe) ? 'done' : 'locked' };
   }
 
-  /** Take every item off a conveyor (belt, tunnel or junction) and send it to the Core. There is nothing to undo. */
+  /**
+   * Take every item off a conveyor (belt, tunnel or junction) and send it to the Core. There is nothing to undo.
+   * On a pipe or tank, let the fluid out: all of it, since everything that is connected shares one body of fluid.
+   */
   op_empty({ x, y }) {
     const g = this.game, e = this.locate(x, y), b = g.belts;
+    if (e && isPipe(BUILDINGS[e.type])) {
+      g.fluids.flush();
+      const n = g.fluids.nets.get(e.net), { fluid, amount } = n;
+      n.fluid = n.amount = 0;
+      return amount > 0 ? { inverse: [{ op: 'pour', x, y, fluid, amount }] } : {};
+    }
     if (!e || !b.kind[e.id]) return { fail: 'blocked' };
     const take = (i, n) => g.refund(i, n);
     b.empty(e.id, take);
     if (BUILDINGS[e.type].kind === 'bridge' && e.isExit && e.link) b.emptyUnder(e.link, take);
     b.dirty = true;                      // forget who was waiting for a gap, and wake everything up
     return {};
+  }
+
+  /** Only for undo: put back what `empty` let out, unless another fluid has come in since. */
+  op_pour({ x, y, fluid, amount }) {
+    const g = this.game, e = this.locate(x, y);
+    if (!e || !isPipe(BUILDINGS[e.type])) return { fail: 'blocked' };
+    g.fluids.flush();
+    const n = g.fluids.nets.get(e.net);
+    if (n.amount > 1e-9 && n.fluid !== fluid) return { fail: 'fluids' };
+    n.fluid = fluid; n.amount = Math.min(n.volume, n.amount + amount);
+    return { inverse: [{ op: 'empty', x, y }] };
   }
 
   op_rotate({ x, y, rot }) {

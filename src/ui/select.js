@@ -1,7 +1,7 @@
 // Select mode: drag a box over buildings, then move, rotate, flip, copy, cut, upgrade, save or delete them as one group.
 // Every change is a single game.apply batch, so one undo puts everything back.
 import { SWITCHED } from '../sim/constants.js';
-import { BUILDINGS } from '../data.js';
+import { BUILDINGS, FLUIDS } from '../data.js';
 import { plural } from './dom.js';
 import * as BP from './blueprint.js';
 import * as P from './plan.js';
@@ -339,21 +339,28 @@ export class Selection {
     const g = this.game,
       sum = () => g.stock.reduce((a, b) => a + b, 0),
       before = sum();
-    const ops = [...this.ids.keys()]
-      .filter((id) => ['belt', 'bridge', 'splitter', 'sorter', 'overflow'].includes(kindOf(g.ents[id])))
-      .map((id) => ({ op: 'empty', x: g.ents[id].x, y: g.ents[id].y }));
+    const list = [...this.ids.keys()].map((id) => g.ents[id]);
+    const belts = list.filter((e) => ['belt', 'bridge', 'splitter', 'sorter', 'overflow'].includes(kindOf(e)));
+    const pipes = list.filter((e) => ['pipe', 'pipebridge'].includes(kindOf(e)));
+    const ops = [...belts, ...pipes].map((e) => ({ op: 'empty', x: e.x, y: e.y }));
     if (!ops.length) {
       this.ui.sound('error');
-      this.say('No conveyors selected');
+      this.say('No conveyors or pipes selected');
       return;
     }
-    this.tools.apply(ops, 'remove');
+    const drained = new Map();
+    for (const { fluid, amount } of this.tools.apply(ops, 'remove').inverse)
+      if (amount) drained.set(fluid, (drained.get(fluid) || 0) + amount);
     const n = Math.round(sum() - before);
-    this.say(
-      n
-        ? `Cleared ${plural(n, 'item')}. ${n === 1 ? 'It is' : 'They are'} in the Core now.`
-        : 'These conveyors are already empty',
-    );
+    const said = [];
+    if (n) said.push(`Cleared ${plural(n, 'item')}. ${n === 1 ? 'It is' : 'They are'} in the Core now.`);
+    if (drained.size) {
+      const amounts = [...drained].map(
+        ([f, a]) => `${Math.max(1, Math.round(a)).toLocaleString('en-US')} ${FLUIDS[f].name.toLowerCase()}`,
+      );
+      said.push(`Drained ${amounts.join(' and ')}, with everything connected.`);
+    }
+    this.say(said.join(' ') || 'There is nothing in these');
   }
   /** Switches the group's drills, machines and pumps off, or back on if they all are off. */
   toggleOff() {

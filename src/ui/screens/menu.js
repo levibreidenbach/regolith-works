@@ -35,7 +35,7 @@ const KEYS = [
       ['E, or Shift+drag', 'Select an area'],
       ['Drag, arrows', 'Move the selection'],
       ['R, F, U', 'Rotate, flip, upgrade it'],
-      ['C, V', 'Clear items off its conveyors, paste settings onto it'],
+      ['C, V', 'Clear its conveyors and pipes, paste settings onto it'],
       ['O', 'Switch its machines off or on. Also works on one machine'],
       ['Del', 'Delete it'],
       ['Ctrl+C, X, V', 'Copy, cut, paste'],
@@ -288,7 +288,7 @@ async function newGame(ui) {
 // ---------------------------------------------------------------- settings
 
 /** Raised with every release, so that a player can tell whether the page is up to date. */
-const VERSION = '3.2';
+const VERSION = '3.3';
 
 function settingsView(ui) {
   const a = ui.actions;

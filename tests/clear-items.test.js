@@ -33,3 +33,23 @@ test('a jammed line with a side feeder and a tunnel clears and runs again', () =
   g.apply([{ op: 'empty', x: X + 5, y: Y - 1 }, { op: 'remove', x: X + 5, y: Y - 3 }]);
   assert.equal(g.apply([{ op: 'empty', x: X, y: Y }]).failed, 1, 'containers are left alone');
 });
+
+test('clearing one pipe drains all that is connected, and nothing else', () => {
+  const g = new Game({ seed: 1, mode: 'sandbox' });
+  g.terrain.fill(0); g.ore.fill(0);
+  const ops = []; for (let x = 100; x < 110; x++) ops.push({ op: 'place', type: B.pipe, x, y: 100, rot: 0 }, { op: 'place', type: B.pipe, x, y: 103, rot: 0 });
+  assert.equal(g.apply(ops).failed, 0);
+  const net = (x, y) => g.fluids.nets.get(g.ents[g.grid[y * g.W + x]].net);
+  Object.assign(net(100, 100), { fluid: 1, amount: 50 }); Object.assign(net(100, 103), { fluid: 2, amount: 40 });
+  const all = []; for (let x = 100; x < 104; x++) all.push({ op: 'empty', x, y: 100 });
+  const { inverse, failed } = g.apply(all);
+  assert.equal(failed, 0);
+  assert.equal(net(109, 100).amount, 0); assert.equal(net(109, 100).fluid, 0); assert.equal(net(100, 103).amount, 40);
+  const redo = g.apply(inverse).inverse;
+  assert.equal(net(109, 100).amount, 50); assert.equal(net(109, 100).fluid, 1);
+  g.apply(redo); assert.equal(net(109, 100).amount, 0);
+  Object.assign(net(100, 100), { fluid: 3, amount: 5 });
+  assert.equal(g.apply(inverse).failed, 1, 'never mixes with a fluid that came in since');
+  assert.equal(net(100, 100).amount, 5);
+  assert.equal(g.apply([{ op: 'place', type: B.pipe, x: 100, y: 101, rot: 0 }, { op: 'empty', x: 100, y: 100 }, { op: 'place', type: B.pipe, x: 100, y: 102, rot: 0 }]).failed, 0, 'a drained line can join another fluid');
+});
