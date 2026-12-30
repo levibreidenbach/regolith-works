@@ -41,6 +41,14 @@ export const ITEMS = [
   { key: 'kit_chemical',   name: 'Chemical kit',    color: '#2fa8d8', shape: 'vial' },
   { key: 'kit_advanced',   name: 'Advanced kit',    color: '#9a5be0', shape: 'vial' },
   { key: 'orbital_data',   name: 'Orbital data',    color: '#ffd24a', shape: 'vial' },
+  { key: 'uranium_ore',    name: 'Uranium ore',     color: '#7fc241', shape: 'crystal' },
+  { key: 'fuel_rod',       name: 'Fuel rod',        color: '#a4e84f', shape: 'canister' },
+  { key: 'fertilizer',     name: 'Fertilizer',      color: '#b08d57', shape: 'block' },
+  { key: 'crops',          name: 'Crops',           color: '#7cc94a', shape: 'leaf' },
+  { key: 'herbs',          name: 'Herbs',           color: '#3fb39a', shape: 'leaf' },
+  { key: 'ration',         name: 'Ration pack',     color: '#f0b45c', shape: 'pack' },
+  { key: 'medicine',       name: 'Medicine',        color: '#ff7f97', shape: 'pack' },
+  { key: 'kit_settler',    name: 'Settler kit',     color: '#ff9f45', shape: 'vial' },
 ];
 export const FLUIDS = [
   null,
@@ -49,6 +57,7 @@ export const FLUIDS = [
   { key: 'naphtha',   name: 'Naphtha',       color: '#d99a2b' },
   { key: 'acid',      name: 'Sulfuric acid', color: '#c6e03a' },
   { key: 'deuterium', name: 'Deuterium',     color: '#e879c6' },
+  { key: 'fresh',     name: 'Fresh water',   color: '#79d3ff' },
 ];
 export const I = {}; ITEMS.forEach((d, i) => { if (d) { d.id = i; I[d.key] = i; } });
 export const F = {}; FLUIDS.forEach((d, i) => { if (d) { d.id = i; F[d.key] = i; } });
@@ -62,6 +71,7 @@ export const ORES = [null,
   { item: 'quartz',       color: '#ecc9e8' },
   { item: 'titanium_ore', color: '#7c6ccf' },
   { fluid: 'crude',       color: '#241c29' },
+  { item: 'uranium_ore',  color: '#79b83f' },                   // placed last, on open ground, so older maps keep their shape
 ];
 export const TERRAIN = { GROUND: 0, WATER: 1, ROCK: 2 }; // ROCK blocks building
 
@@ -105,6 +115,18 @@ export const RECIPES = [
     mission: { name: 'Sunlight mirror', desc: 'More light and heat from orbit. Generators give 50% more and smelting is 25% faster.', bonus: { power: 0.5, smelting: 0.25 } } },
   { key: 'mission_colony', cat: 'launch', time: 60, in: { rocket_part: 400, hull_panel: 800, control_unit: 200, rocket_fuel: 400, concrete: 5000 }, fin: { deuterium: 3000 }, out: { orbital_data: 10000 },
     mission: { name: 'Colony ship', desc: 'A home for the first thousand settlers. Everything is assembled 50% faster.', bonus: { crafting: 0.5 }, final: true } },
+  { key: 'fuel_rod',       cat: 'chem',     time: 10,  in: { uranium_ore: 6, steel: 1 }, fin: { acid: 20 }, out: { fuel_rod: 1 } },
+  { key: 'fresh',          cat: 'refine',   time: 2,   fin: { water: 60 },                  fout: { fresh: 40 } },
+  { key: 'fertilizer',     cat: 'chem',     time: 3,   in: { stone: 2 }, fin: { acid: 10 }, out: { fertilizer: 2 } }, // rock and sulfuric acid: superphosphate
+  { key: 'crops',          cat: 'grow',     time: 20,  in: { fertilizer: 1 }, fin: { fresh: 60 }, out: { crops: 10 } },
+  { key: 'herbs',          cat: 'grow',     time: 30,  in: { fertilizer: 2 }, fin: { fresh: 60 }, out: { herbs: 6 } },
+  { key: 'ration',         cat: 'assemble', time: 4,   in: { crops: 3, plastic: 1 },        out: { ration: 2 } },
+  { key: 'medicine',       cat: 'chem',     time: 6,   in: { herbs: 2, glass: 1 }, fin: { fresh: 10 }, out: { medicine: 1 } },
+  { key: 'kit_settler',    cat: 'settle',   time: 20,  in: { ration: 4, medicine: 1, battery: 1 }, fin: { fresh: 40 }, out: { kit_settler: 4 } },
+  { key: 'mission_garden', cat: 'launch',   time: 30,  in: { rocket_part: 300, glass: 3000, crops: 3000, herbs: 1000 }, out: { orbital_data: 8000 },
+    mission: { name: 'Orbital garden', desc: 'Fresh food above the clouds. Greenhouses and habitats work twice as fast.', bonus: { life: 1 } } },
+  { key: 'mission_ark',    cat: 'launch',   time: 60,  in: { rocket_part: 800, fuel_rod: 500, control_unit: 500, kit_settler: 3000 }, fin: { deuterium: 6000 }, out: { orbital_data: 20000 },
+    mission: { name: 'Starship', desc: 'The settlers\' own ship, bound for the next world. Every drill, furnace and assembler works 50% faster.', bonus: { mining: 0.5, smelting: 0.5, crafting: 0.5 } } },
 ];
 export const R = {}; RECIPES.forEach((r, i) => { r.id = i; r.in ||= {}; r.out ||= {}; r.fin ||= {}; r.fout ||= {}; R[r.key] = i; });
 
@@ -136,7 +158,7 @@ export const BUILDINGS = [
   { key: 'assembler3',  name: 'Assembler Mk3',    kind: 'machine',  size: 3, cat: 'assemble', speed: 5,   power: 400, family: 'assembler', menu: 'production', cost: { processor: 10, motor: 15, titanium_plate: 20 }, desc: 'Five times as fast.' },
   { key: 'chem1',       name: 'Chemical plant',   kind: 'machine',  size: 3, cat: 'chem',     speed: 1,   power: 100, family: 'chem', menu: 'production', cost: { steel: 10, circuit: 10, gear: 10 }, desc: 'Reacts items with fluids.' },
   { key: 'chem2',       name: 'Reactor vessel',   kind: 'machine',  size: 3, cat: 'chem',     speed: 3,   power: 350, family: 'chem', menu: 'production', cost: { titanium_plate: 20, processor: 10, glass: 20 }, desc: 'Three times as fast.' },
-  { key: 'refinery',    name: 'Refinery',         kind: 'machine',  size: 4, cat: 'refine',   speed: 1,   power: 180, menu: 'production', cost: { steel: 20, concrete: 20, circuit: 10 }, desc: 'Cracks crude oil and treats fluids.' },
+  { key: 'refinery',    name: 'Refinery',         kind: 'machine',  size: 4, cat: 'refine',   speed: 1,   power: 180, family: 'refinery', menu: 'production', cost: { steel: 20, concrete: 20, circuit: 10 }, desc: 'Cracks crude oil and treats fluids.' },
   { key: 'silo',        name: 'Launch silo',      kind: 'machine',  size: 5, cat: 'launch',   speed: 1,   power: 2000, menu: 'production', cost: { concrete: 500, steel: 300, processor: 100, motor: 100 }, desc: 'Launches a rocket for every 50 rocket parts and sends orbital data to the Core.' },
 
   { key: 'pipe',        name: 'Pipe',             kind: 'pipe',     size: 1, volume: 100,  menu: 'fluids', cost: { iron_plate: 1 }, desc: 'Carries one fluid. Touching pipes join up.' },
@@ -156,6 +178,12 @@ export const BUILDINGS = [
   { key: 'airfield',    name: 'Cargo airfield',   kind: 'launcher', size: 4, flies: 14, batch: 400, power: 300, menu: 'logistics', cost: { motor: 30, concrete: 80, steel: 60, plastic: 60, circuit: 40 }, desc: 'Home to one cargo aircraft. Link it to another airfield anywhere on the map and it carries 400 items a trip, any mix. Many airfields can fly to the same one.' }, // flies: tiles per second
   { key: 'battery_bank', name: 'Battery bank',    kind: 'battery',  size: 2, store: 40000, rate: 400, menu: 'power', cost: { battery: 20, steel: 10, copper_plate: 20 }, desc: 'Stores solar power that nobody is using, up to 40 MJ, and gives back up to 400 kW when the generators cannot keep up. Fuel is never burned to fill it.' }, // store: kJ, rate: kW in or out
   { key: 'tanker_field', name: 'Tanker airfield', kind: 'launcher', size: 4, flies: 14, batch: 5000, liquid: true, power: 300, menu: 'fluids', cost: { motor: 30, concrete: 80, steel: 80, plastic: 60, circuit: 40 }, desc: 'Home to one tanker aircraft. Pipe a fluid in, link it to another tanker airfield anywhere on the map, and it carries 5,000 units a trip. What lands is piped out of the front.' },
+  { key: 'wind',        name: 'Wind turbine',     kind: 'generator', size: 2, gen: 300, wind: true, menu: 'power', cost: { motor: 3, steel: 10, concrete: 10 }, desc: 'Up to 300 kW with no fuel. About 120 kW on a calm day, and all of it in a dust storm.' },
+  { key: 'greenhouse',  name: 'Greenhouse',       kind: 'machine',  size: 4, cat: 'grow',     speed: 1,   power: 150, menu: 'production', cost: { glass: 40, steel: 20, concrete: 20 }, desc: 'Grows crops and herbs from fertilizer and fresh water.' },
+  { key: 'habitat',     name: 'Habitat',          kind: 'machine',  size: 5, cat: 'settle',   speed: 1,   power: 400, menu: 'production', cost: { titanium_plate: 100, glass: 60, concrete: 100, processor: 20 }, desc: 'Home to 40 settlers. Give them food, medicine and fresh water, and they send back settler kits.' },
+  { key: 'nuclear',     name: 'Nuclear plant',    kind: 'generator', size: 4, gen: 10000, burns: { fuel_rod: 1000000 }, menu: 'power', cost: { titanium_plate: 80, processor: 30, steel: 100, concrete: 200 }, desc: 'Burns fuel rods for 10 MW. Each rod lasts 100 seconds at full power.' },
+  { key: 'smelter3',    name: 'Plasma furnace',   kind: 'machine',  size: 2, cat: 'smelt',    speed: 6,   power: 500, family: 'smelter', menu: 'production', cost: { titanium_plate: 20, processor: 10, motor: 10 }, desc: 'Smelts six times faster than the first one.' },
+  { key: 'refinery2',   name: 'Cracking tower',   kind: 'machine',  size: 4, cat: 'refine',   speed: 3,   power: 700, family: 'refinery', menu: 'production', cost: { titanium_plate: 40, processor: 15, steel: 40 }, desc: 'A refinery at three times the speed.' },
 ];
 export const B = {}; BUILDINGS.forEach((b, i) => { b.id = i; B[b.key] = i; });
 
@@ -166,7 +194,7 @@ export const START_UNLOCKS = ['belt1', 'drill1', 'smelter1'];
 export const START_RECIPES = ['iron_plate', 'copper_plate', 'brick'];
 
 // unlocks: building keys. recipes: recipe keys. effect: {stat: +amount} added to game.bonus[stat] (all start at 0).
-// Stats: mining, smelting, crafting, chem (speed, +0.1 = +10%), coreCap (items), research (speed), power (generator output), belts (unused).
+// Stats: mining, smelting, crafting, chem, life (speed, +0.1 = +10%), coreCap (items), research (speed), power (generator output), belts (unused).
 // repeat: infinite tech; cost is multiplied by growth^level.
 export const TECHS = [
   { key: 'tunnels',      name: 'Tunnels and splitters', tier: 0, req: [], cost: { iron_plate: 60, stone: 20 }, unlocks: ['bridge1', 'splitter'], desc: 'Cross belts and share them out.' },
@@ -214,9 +242,19 @@ export const TECHS = [
   { key: 'propellant',   name: 'Rocket fuel',      tier: 4, req: ['adv_kits'], cost: { kit_basic: 1500, kit_logistic: 1500, kit_chemical: 1500, kit_advanced: 1000 }, recipes: ['rocket_fuel'], desc: 'Solid fuel soaked in naphtha.' },
   { key: 'boosters',     name: 'Boosters',         tier: 4, req: ['adv_kits'], cost: { kit_basic: 1500, kit_logistic: 1500, kit_chemical: 1500, kit_advanced: 900 }, unlocks: ['booster'], desc: 'Speed up everything around them.' },
   { key: 'payloads',     name: 'Payloads',         tier: 5, req: ['rocketry'], cost: { kit_chemical: 1000, kit_advanced: 1000, orbital_data: 500 }, recipes: ['mission_satellite', 'mission_station'], desc: 'Rockets that carry something. Set one in a launch silo.' },
-  { key: 'colony',       name: 'Colony program',   tier: 5, req: ['payloads', 'fusion'], cost: { kit_basic: 3000, kit_logistic: 3000, kit_chemical: 3000, kit_advanced: 3000, orbital_data: 4000 }, recipes: ['mission_mirror', 'mission_colony'], desc: 'The last great project: a ship that brings people.' },
+  { key: 'colony',       name: 'Colony program',   tier: 5, req: ['payloads', 'fusion'], cost: { kit_basic: 3000, kit_logistic: 3000, kit_chemical: 3000, kit_advanced: 3000, orbital_data: 4000 }, recipes: ['mission_mirror', 'mission_colony'], desc: 'The great project: a ship that brings people.' },
   { key: 'airfields',    name: 'Cargo aircraft',   tier: 3, req: ['cargo', 'chem_kits'], cost: { kit_basic: 500, kit_logistic: 500, kit_chemical: 300 }, unlocks: ['airfield', 'tanker_field'], desc: 'Fly anything from anywhere to anywhere: one aircraft for items, one for fluids.' },
   { key: 'batteries',    name: 'Battery banks',    tier: 3, req: ['acid', 'glass'], cost: { kit_basic: 400, kit_logistic: 400, kit_chemical: 250 }, unlocks: ['battery_bank'], desc: 'Keep sunshine for a dusty day.' },
+  { key: 'wind_power',   name: 'Wind turbines',    tier: 2, req: ['motors', 'fluids'], cost: { kit_basic: 250, kit_logistic: 250 }, unlocks: ['wind'], desc: 'Free power that likes bad weather.' },
+  { key: 'farming',      name: 'Greenhouses',      tier: 3, req: ['acid', 'glass'], cost: { kit_basic: 800, kit_logistic: 800, kit_chemical: 600 }, unlocks: ['greenhouse'], recipes: ['fresh', 'fertilizer', 'crops', 'ration'], desc: 'Fertilizer, fresh water, and food for whoever comes.' },
+  { key: 'nuclear',      name: 'Nuclear power',    tier: 4, req: ['adv_kits'], cost: { kit_basic: 1500, kit_logistic: 1500, kit_chemical: 1500, kit_advanced: 800 }, unlocks: ['nuclear'], recipes: ['fuel_rod'], desc: '10 MW from uranium, found as green crystals far from the Core.' },
+  { key: 'settlers',     name: 'First settlers',   tier: 4, req: ['farming', 'adv_kits'], cost: { kit_basic: 1500, kit_logistic: 1500, kit_chemical: 1500, kit_advanced: 800 }, unlocks: ['habitat'], recipes: ['herbs', 'medicine', 'kit_settler'], desc: 'People to look after. Their kits open the last tier of machines.' },
+  { key: 'plasma',       name: 'Plasma furnaces',  tier: 5, req: ['settlers'], cost: { kit_chemical: 1500, kit_advanced: 1500, kit_settler: 1000 }, unlocks: ['smelter3'], desc: 'Six times the speed of the first smelter.' },
+  { key: 'cracking',     name: 'Cracking towers',  tier: 5, req: ['settlers'], cost: { kit_chemical: 1500, kit_advanced: 1500, kit_settler: 1000 }, unlocks: ['refinery2'], desc: 'Refining at three times the speed.' },
+  { key: 'core4',        name: 'Settlement stores', tier: 5, req: ['settlers', 'core3'], cost: { kit_chemical: 1000, kit_advanced: 1000, kit_settler: 800 }, effect: { coreCap: 70000 }, desc: 'The Core holds 70,000 more of each item.' },
+  { key: 'gardeners',    name: 'Green fingers',    tier: 5, req: ['settlers'], cost: { kit_advanced: 1000, kit_settler: 1000 }, effect: { life: 0.5 }, desc: 'Greenhouses and habitats work 50% faster.' },
+  { key: 'inf_power',    name: 'Generator output', tier: 5, req: ['settlers', 'nuclear'], cost: { kit_chemical: 2000, kit_advanced: 2000, kit_settler: 1500 }, effect: { power: 0.1 }, repeat: true, growth: 1.35, desc: 'Generators give 10% more. Repeatable.' },
+  { key: 'starship',     name: 'The next world',   tier: 5, req: ['colony', 'settlers', 'nuclear'], cost: { kit_chemical: 4000, kit_advanced: 4000, kit_settler: 3000, orbital_data: 8000 }, recipes: ['mission_garden', 'mission_ark'], desc: 'The settlers want a ship of their own.' },
 ];
 export const T = {}; TECHS.forEach((t, i) => { t.id = i; t.unlocks ||= []; t.recipes ||= []; t.effect ||= {}; T[t.key] = i; });
 
@@ -252,4 +290,11 @@ export const GOALS = [
   { type: 'research', what: 'colony', text: 'Research the colony program', hint: 'Needs fusion. Every launch and mission brings orbital data.', reward: { concrete: 1000 } },
   { type: 'mission',  what: 'mission_mirror', text: 'Launch the sunlight mirror', hint: 'A lot of glass and titanium.', reward: { control_unit: 50 } },
   { type: 'mission',  what: 'mission_colony', text: 'Launch the colony ship', hint: 'The silo also needs deuterium, by pipe. Good luck.', reward: {} },
+  { type: 'research', what: 'farming', text: 'Research greenhouses', hint: 'The settlers will be hungry.', reward: { glass: 200 } },
+  { type: 'deliver',  what: 'ration', n: 500, text: 'Deliver 500 ration packs', hint: 'Stone and acid make fertilizer. A refinery turns brine into fresh water.', reward: { titanium_plate: 200 } },
+  { type: 'rate',     what: 'kit_settler', n: 60, text: 'Reach 60 settler kits a minute', hint: 'Habitats want rations, medicine, batteries and fresh water.', reward: { processor: 200 } },
+  { type: 'research', what: 'nuclear', text: 'Research nuclear power', hint: 'Settlers like the lights on.', reward: { titanium_plate: 200 } },
+  { type: 'build',    what: 'nuclear', n: 2, text: 'Build 2 nuclear plants', hint: 'Look for green crystals on the map.', reward: { fuel_rod: 20 } },
+  { type: 'mission',  what: 'mission_garden', text: 'Launch the orbital garden', hint: 'Research "The next world" first.', reward: { control_unit: 200 } },
+  { type: 'mission',  what: 'mission_ark', text: 'Launch the starship', hint: 'The biggest load of all. It needs deuterium too.', reward: {} },
 ];

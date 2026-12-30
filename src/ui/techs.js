@@ -7,7 +7,7 @@ export const TIERS = [
   'Logistics kits',
   'Chemical kits',
   'Advanced kits',
-  'Orbital data',
+  'Space and settlers',
 ];
 export const QUEUE_MAX = 6;
 const PAY_PER_SEC = 10;

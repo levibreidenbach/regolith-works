@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ITEMS, FLUIDS, I, F, ORES, RECIPES, R, BUILDINGS, B, TECHS, T, GOALS, START_STOCK, START_UNLOCKS, START_RECIPES } from '../src/data.js';
 
 const mined = new Set(ORES.filter(o => o?.item).map(o => o.item));
-const stat = ['mining', 'smelting', 'crafting', 'chem', 'coreCap', 'research', 'power', 'belts'];
+const stat = ['mining', 'smelting', 'crafting', 'chem', 'coreCap', 'research', 'power', 'belts', 'life'];
 
 // What can be made without limit, given a set of techs. Building costs count: a machine is only usable once
 // everything it is made of can be made or is still in the starting stock.

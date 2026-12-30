@@ -1,7 +1,7 @@
 // "I want 60 a minute": how many machines of each kind, how many belts, how much ore and how much power. Pure functions.
 import { BUILDINGS, B, RECIPES, ITEMS, FLUIDS, I, F, ORES } from '../data.js';
 
-const BONUS = { smelt: 'smelting', assemble: 'crafting', chem: 'chem', refine: 'chem' };
+const BONUS = { smelt: 'smelting', assemble: 'crafting', chem: 'chem', refine: 'chem', grow: 'life', settle: 'life' };
 const PUMPS = { water: 'pump', crude: 'well' };
 export const MINED = new Set(ORES.filter((o) => o?.item).map((o) => o.item));
 

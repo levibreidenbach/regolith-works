@@ -63,6 +63,9 @@ const EMPTY_NOTE = {
 const FIRST_RESEARCH = GOALS.findIndex((g) => g.type === 'research'); // before this goal the dot would only distract
 const HOLD_MS = 380; // press this long on a touch screen for the card
 
+/** Later additions stand next to the machines they improve on. */
+const place = (b) => (b.family ? BUILDINGS.findIndex((o) => o.family === b.family) : b.id);
+
 export class Dock {
   constructor(ui) {
     this.ui = ui;
@@ -174,7 +177,9 @@ export class Dock {
   }
   buildSlots() {
     const { ui } = this;
-    const list = BUILDINGS.filter((b) => b.menu === this.menu && ui.game.unlocked.has(b.id));
+    const list = BUILDINGS.filter((b) => b.menu === this.menu && ui.game.unlocked.has(b.id)).sort(
+      (a, b) => place(a) - place(b) || a.id - b.id,
+    );
     if (!list.length) return [h('p.dim', EMPTY_NOTE[this.menu] || 'Nothing here yet.')];
     return list.map((d, i) => {
       const card = () => [

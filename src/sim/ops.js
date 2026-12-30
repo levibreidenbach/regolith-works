@@ -6,6 +6,8 @@ import { newRt, survey, canThrow } from './machines.js';
 import { isPipe } from './fluids.js';
 
 const BELT_KIND = { belt: BK.BELT, bridge: BK.ENTRANCE, splitter: BK.SPLITTER, sorter: BK.SORTER, overflow: BK.OVERFLOW };
+/** The recipe of a machine that has only one, so nobody has to choose it. */
+const SOLE = BUILDINGS.map((b) => { const all = b.cat ? RECIPES.filter((r) => r.cat === b.cat) : []; return all.length === 1 ? all[0].id : -1; });
 const MAX_KEEP = 1e6;
 const HAS_OUTPUT = new Set(['drill', 'machine', 'container', 'launcher', 'unloader']);
 const holdsItems = (def) => !def.liquid;
@@ -358,6 +360,7 @@ export class Ops {
     if (kind === 'drill' || kind === 'pump') g.machines.survey(e);
     if (g.boosters.list.length) g.boosters.refresh(e);
     g.machines.tune(e);
+    if (!old && SOLE[type] >= 0 && g.recipesUnlocked.has(SOLE[type])) this.configure(e, { recipe: RECIPES[SOLE[type]].key });
     if (cfg) this.configure(e, cfg);
     g.changed(e);
     if (g.wrecks.hidden) g.wrecks.look(x, y, e.size);

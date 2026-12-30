@@ -15,9 +15,10 @@ export const ACCENT = {
   assembler1: '#4d8fe0', assembler2: '#4d8fe0', assembler3: '#4d8fe0', chem1: '#55b86c', chem2: '#55b86c', refinery: '#9166cf', silo: '#b9b2ae',
   pipe: '#b7b0c4', pipe_bridge: '#b7b0c4', tank: '#b7b0c4', pump: '#2f9fb0', well: '#55465f',
   pylon: '#c98b57', substation: '#f2c53d', burner: '#f2c53d', solar: '#2f5fa8', turbine: '#f2c53d', reactor: '#e667b0', booster: '#b9d84a', battery_bank: '#3fae72',
+  wind: '#8fc7dc', greenhouse: '#6fbf5a', habitat: '#f0a050', nuclear: '#9ad04a', smelter3: '#a86be0', refinery2: '#6f4fc0',
 };
 const KIND_ACCENT = { belt: '#a596b0', bridge: '#a596b0', drill: '#eda93b', machine: '#4d8fe0', container: '#7f7aa3', unloader: '#7f7aa3', launcher: '#5b62c4', pipe: '#b7b0c4', pipebridge: '#b7b0c4', pump: '#2f9fb0', pylon: '#c98b57', generator: '#f2c53d', booster: '#b9d84a' };
-const CAT_ACCENT = { smelt: '#d95f43', chem: '#55b86c', refine: '#9166cf', launch: '#b9b2ae' };
+const CAT_ACCENT = { grow: '#6fbf5a', settle: '#f0a050', smelt: '#d95f43', chem: '#55b86c', refine: '#9166cf', launch: '#b9b2ae' };
 /** Accent colour of any building, including ones this file has never heard of. */
 export const accentOf = (b) => ACCENT[b.key] || CAT_ACCENT[b.cat] || KIND_ACCENT[b.kind] || '#cfc4d6';
 
@@ -149,6 +150,10 @@ export const PARTS = {
     for (const y of [-0.27, 0.27]) { slab(c, -1.42, y - 0.22, 2.2, 0.44, 0.22, '#8fa3ad', 0.06); fillR(c, -1.3, y - 0.12, 1.96, 0.2, 0.1, '#2b3a44'); for (const x of [-0.98, 0.3]) line(c, x, y - 0.2, x, y + 0.2, 0.07, '#dfe6e8'); }
     drum(c, -1.62, 0, 0.18, '#f0b04a', 0.05);
     for (const y of [-1.5, 1.5]) { drum(c, 0.08, y, 0.34, '#6a5975', 0.08); fillC(c, 0.08, y, 0.13, '#37c9bd'); }
+  }],
+  blades: [2.5, 2.5, (c) => {
+    c.lineCap = 'round'; for (let i = 0; i < 3; i++) { c.save(); c.rotate(i * TAU / 3); c.beginPath(); c.moveTo(0.1, -0.1); c.quadraticCurveTo(0.5, -0.2, 1.16, -0.03); c.quadraticCurveTo(0.6, 0.1, 0.1, 0.09); c.closePath(); c.lineWidth = 0.07; c.lineJoin = 'round'; c.strokeStyle = '#8fa9b5'; c.stroke(); c.fillStyle = '#ffffff'; c.fill(); line(c, 0.86, -0.07, 1.06, -0.04, 0.09, '#e0563f'); c.restore(); }
+    fillC(c, 0, 0, 0.17, '#5d7f8e'); fillC(c, 0, 0, 0.09, '#d5e6ec');
   }],
   prop: [2.4, 2.4, (c) => {
     fillC(c, 0, 0, 1.12, 'rgba(235,240,250,.16)');
@@ -354,6 +359,47 @@ const BODY = {
     pit(c, 0.38, -0.44, 0.31, INK, 0.04); drum(c, -0.4, -0.44, 0.25, '#6d5b78', 0.08); pit(c, -0.4, -0.44, 0.15, INK2, 0.03);
     fillR(c, -0.66, 0.14, 1.32, 0.52, 0.14, '#8a7d94'); well(c, -0.58, 0.21, 1.16, 0.37, 0.09, '#43242f', 0.03);
   },
+  wind(c) {
+    base(c, 2, WHITE, 0.6); well(c, -0.74, -0.76, 1.48, 1.4, 0.5, '#6f9fb4', 0.04);
+    for (let i = 0; i < 4; i++) { c.save(); c.translate(0, -0.06); c.rotate(i * TAU / 4 + TAU / 8); slab(c, 0.62, -0.13, 0.3, 0.26, 0.08, '#d5e6ec', 0.05); c.restore(); }
+    drum(c, 0, -0.06, 0.34, WHITE, 0.08);
+  },
+  greenhouse(c) {
+    base(c, 4, '#e3e8df', 0.3); well(c, -1.72, -1.74, 3.44, 3.3, 0.2, '#5b4636', 0.05);
+    for (let j = 0; j < 5; j++) { const y = -1.42 + j * 0.66; fillR(c, -1.6, y - 0.2, 3.2, 0.4, 0.12, '#6e5542'); for (let i = 0; i < 8; i++) { const x = -1.4 + i * 0.4, g = (i + j) % 3; fillC(c, x + 0.03, y + 0.04, 0.17, 'rgba(40,30,30,.25)'); fillC(c, x, y, 0.16, ['#5da544', '#79c45a', '#4f9a4e'][g]); fillC(c, x - 0.04, y - 0.05, 0.07, '#b5e38c'); } }
+    c.fillStyle = 'rgba(200,240,255,.17)'; c.fillRect(-1.72, -1.74, 3.44, 3.3);
+    for (const x of [-0.86, 0, 0.86]) line(c, x, -1.72, x, 1.54, 0.09, '#f3f6f1'); line(c, -1.72, -0.1, 1.72, -0.1, 0.12, '#f3f6f1');
+    c.fillStyle = 'rgba(255,255,255,.2)'; for (const x of [-1.5, 0.2]) { poly(c, [[x + 0.5, -1.7], [x + 0.85, -1.7], [x + 0.25, 1.52], [x - 0.1, 1.52]]); c.fill(); }
+  },
+  habitat(c) {
+    base(c, 5, '#d9cfc8', 0.6);
+    const tube = (a, b, d, e) => { line(c, a, b, d, e, 0.62, '#8d8198'); line(c, a, b, d, e, 0.46, '#efe8e4'); };
+    tube(0, 0, -1.45, -1.4); tube(0, 0, 1.45, -1.4); tube(0, 0, -1.45, 1.4); tube(0, 0, 1.45, 1.4);
+    const dome = (x, y, q, col) => { drum(c, x, y, q, WHITE, 0.14); drum(c, x, y - 0.03, q * 0.8, col, 0.05); c.save(); circ(c, x, y - 0.03, q * 0.8); c.clip(); c.beginPath(); c.ellipse(x - q * 0.25, y - q * 0.45, q * 0.42, q * 0.22, -0.5, 0, TAU); c.fillStyle = 'rgba(255,255,255,.4)'; c.fill(); c.restore(); };
+    dome(-1.4, -1.36, 0.8, '#f0a050'); dome(1.4, -1.36, 0.8, '#7cc4dc'); dome(-1.4, 1.36, 0.8, '#7cc4dc'); dome(1.4, 1.36, 0.8, '#f0a050');
+    drum(c, 0, -0.05, 1.08, WHITE, 0.18); drum(c, 0, -0.08, 0.86, '#6fbf5a', 0.05); for (const [x, y] of [[-0.35, -0.3], [0.3, -0.42], [0.42, 0.2], [-0.2, 0.36], [0.02, -0.02]]) { fillC(c, x, y, 0.2, '#4f9a4e'); fillC(c, x - 0.05, y - 0.06, 0.1, '#9ad878'); }
+  },
+  nuclear(c) {
+    base(c, 4, '#cfd2cf', 0.4);
+    c.save(); circ(c, 0, -0.05, 1.68); c.clip(); c.fillStyle = '#f2c53d'; c.fillRect(-2, -2, 4, 4); c.fillStyle = INK; for (let i = 0; i < 20; i += 2) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 2.6, i * TAU / 20, (i + 1) * TAU / 20); c.fill(); } c.restore();
+    drum(c, 0, -0.05, 1.52, WHITE, 0.16); pit(c, 0, -0.05, 1.28, '#2c4a35', 0.1); fillC(c, 0, -0.05, 1.02, '#3f7d3f');
+    for (let i = 0; i < 6; i++) { const a = i * TAU / 6; drum(c, Math.cos(a) * 0.66, Math.sin(a) * 0.66 - 0.05, 0.2, '#dfe6d8', 0.05); fillC(c, Math.cos(a) * 0.66, Math.sin(a) * 0.66 - 0.05, 0.09, '#a4e84f'); }
+    drum(c, 0, -0.05, 0.26, '#dfe6d8', 0.05);
+    for (const [x, y] of [[-1.55, -1.55], [1.55, -1.55], [-1.55, 1.45], [1.55, 1.45]]) { drum(c, x, y, 0.27, '#b9bdb9', 0.08); pit(c, x, y, 0.16, INK2, 0.03); }
+  },
+  smelter3(c) {
+    base(c, 2, '#4d4260'); slab(c, -0.82, -0.84, 1.64, 1.52, 0.4, '#a86be0', 0.1);
+    drum(c, 0, -0.09, 0.62, WHITE, 0.08); pit(c, 0, -0.09, 0.5, '#2f1c48');
+    for (let i = 0; i < 4; i++) { c.save(); c.translate(0, -0.09); c.rotate(i * TAU / 4 + TAU / 8); slab(c, 0.5, -0.11, 0.34, 0.22, 0.06, '#f3e9ff', 0.04); c.restore(); }
+    pips(c, 3, -0.27, 0.71, '#6b35a8');
+  },
+  refinery2(c) {
+    base(c, 4, '#5a4d68', 0.34);
+    const pipe = (a, b, d, e) => { line(c, a, b, d, e, 0.26, '#3f3549'); line(c, a, b, d, e, 0.15, '#cbc3d2'); };
+    pipe(-0.95, -0.9, 0.95, -0.9); pipe(-0.95, -0.9, -0.95, 0.85); pipe(0.95, -0.9, 0.95, 0.85); pipe(-0.95, 0.85, 0.95, 0.85); pipe(-0.95, -0.9, 0.95, 0.85);
+    for (const [x, y, q] of [[-0.95, -0.92, 0.72], [0.95, -0.92, 0.72], [-0.95, 0.85, 0.72]]) { drum(c, x, y, q, '#8a63dd', 0.26); c.lineWidth = 0.09; c.strokeStyle = WHITE; circ(c, x, y, q * 0.72); c.stroke(); drum(c, x, y, q * 0.42, '#d9c8ff', 0.05); }
+    well(c, 0.3, 0.36, 1.36, 1.12, 0.18, '#241a33'); for (let i = 0; i < 4; i++) fillR(c, 0.42 + i * 0.3, 0.52, 0.18, 0.8, 0.08, i % 2 ? '#b79be6' : '#f0b04a');
+  },
   solar(c) {
     slab(c, -1.42, -1.42, 2.84, 2.84, 0.2, '#d8cfd6', 0.12);
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
@@ -455,6 +501,10 @@ const MAP = {
   well(c, s) { line(c, -s * 0.28, s * 0.12, s * 0.28, -s * 0.16, s * 0.15, '#f0b04a'); fillC(c, 0, -0.02 * s, s * 0.09, WHITE); },
   tank(c, s) { fillC(c, 0, 0, s * 0.42, '#efe8ec'); fillC(c, 0, 0, s * 0.27, '#6c5f7c'); },
   burner(c, s) { fillR(c, -s * 0.3, -s * 0.28, s * 0.6, s * 0.2, 0.08, '#6d4f2c'); fillR(c, -s * 0.3, s * 0.08, s * 0.6, s * 0.2, 0.08, '#ff8a3d'); },
+  wind(c, s) { for (let i = 0; i < 3; i++) { c.save(); c.rotate(i * TAU / 3 - 0.5); fillR(c, 0, -s * 0.055, s * 0.42, s * 0.11, 0.05, '#ffffff'); c.restore(); } fillC(c, 0, 0, s * 0.1, '#3f6373'); },
+  grow(c, s) { for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) fillC(c, x * s * 0.24, y * s * 0.24, s * 0.1, (x + y) % 2 ? '#d6f5a8' : '#2f7a35'); },
+  settle(c, s) { poly(c, [[0, -s * 0.34], [s * 0.34, -s * 0.02], [s * 0.24, -s * 0.02], [s * 0.24, s * 0.3], [-s * 0.24, s * 0.3], [-s * 0.24, -s * 0.02], [-s * 0.34, -s * 0.02]]); softPoly(c, 0.08, '#fff6ea'); fillR(c, -s * 0.07, s * 0.08, s * 0.14, s * 0.22, 0.04, '#a85a1e'); },
+  nuclear(c, s) { fillC(c, 0, 0, s * 0.4, '#f2c53d'); c.fillStyle = '#33283d'; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, s * 0.33, i * TAU / 3 - 0.52, i * TAU / 3 + 0.52); c.closePath(); c.fill(); } fillC(c, 0, 0, s * 0.11, '#f2c53d'); fillC(c, 0, 0, s * 0.065, '#33283d'); },
   solar(c, s) { c.fillStyle = '#bcd9ff'; for (const k of [-1, 1]) { c.fillRect(-s * 0.4, k * s * 0.14 - 0.05, s * 0.8, 0.1); c.fillRect(k * s * 0.14 - 0.05, -s * 0.4, 0.1, s * 0.8); } },
   turbine(c, s) { fillC(c, 0, 0, s * 0.36, WHITE); fillC(c, 0, 0, s * 0.27, '#5b4d66'); for (let i = 0; i < 3; i++) { c.save(); c.rotate(i * TAU / 6 + 0.3); fillR(c, -s * 0.24, -s * 0.05, s * 0.48, s * 0.1, 0.05, '#ffe9a6'); c.restore(); } },
   reactor(c, s) { fillC(c, 0, 0, s * 0.36, '#6b2f5f'); fillC(c, 0, 0, s * 0.25, '#ffffff'); fillC(c, 0, 0, s * 0.15, '#ff8fd0'); },
@@ -514,6 +564,9 @@ export function drawBuilding(c, b, port = true) {
     case 'pump': part('impeller', 0, -0.07); break;
     case 'well': part('crank', -0.72, 0.62, 0.7); part('beam', 0, -0.38, -0.12); break;
     case 'burner': part('fan', 0.38, -0.44, 0.3); fire(c, -0.3, 0.42, 0.13, 0.15); fire(c, 0.02, 0.4, 0.15, 0.17); fire(c, 0.32, 0.42, 0.13, 0.15); break;
+    case 'wind': part('blades', 0, -0.06, 0.4); break;
+    case 'smelter3': fillC(c, 0, -0.09, 0.4, '#c77dff'); fillC(c, 0, -0.09, 0.22, '#ffe9ff'); break;
+    case 'nuclear': fillC(c, 0, -0.05, 0.13, '#d8ff8a'); break;
     case 'turbine': part('rotor', 0, -0.06, 0.2); break;
     case 'reactor': part('plasma', 0, -0.04); drum(c, 0, -0.06, 1.1, WHITE, 0.02); drum(c, 0, -0.08, 0.76, '#e667b0', 0.07); fillC(c, 0, -0.08, 0.46, '#fbd3ea'); break;
     case 'tank': fillC(c, 0, -0.04, 0.66, '#2f9fb0'); break;
@@ -594,10 +647,18 @@ export function drawItem(c, d) {
       outlined(p, '#f5eff2'); c.save(); p(); c.clip(); c.fillStyle = col; c.fillRect(-0.5, 0.0, 1, 0.6); c.fillStyle = 'rgba(255,255,255,.45)'; poly(c, [[-0.08, 0.0], [0.0, 0.0], [-0.14, 0.3], [-0.24, 0.3]]); c.fill(); c.restore(); fillC(c, 0.1, 0.2, 0.05, lite(col, 0.6)); outlined(() => rr(c, -0.14, -0.4, 0.28, 0.1, 0.04), lo); break;
     }
   }
+  if (d.shape === 'leaf') {
+    const leaf = (x, y, a, k) => { c.save(); c.translate(x, y); c.rotate(a); outlined(() => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(-0.26 * k, -0.12 * k, -0.2 * k, -0.42 * k, 0, -0.56 * k); c.bezierCurveTo(0.2 * k, -0.42 * k, 0.26 * k, -0.12 * k, 0, 0); c.closePath(); }); line(c, 0, -0.08 * k, 0, -0.42 * k, 0.045, hi); c.restore(); };
+    leaf(0, 0.32, -0.75, 0.95); leaf(0, 0.32, 0.75, 0.95); leaf(0, 0.36, 0, 1.3);
+  }
+  if (d.shape === 'pack') {
+    outlined(() => rr(c, -0.34, -0.26, 0.68, 0.58, 0.1), lo); fillR(c, -0.34, -0.26, 0.68, 0.4, 0.1, col); fillR(c, -0.12, -0.26, 0.24, 0.58, 0.02, '#fff6ea');
+    if (d.key === 'medicine') { fillR(c, -0.045, -0.1, 0.09, 0.28, 0.02, '#d8344f'); fillR(c, -0.14, -0.005, 0.28, 0.09, 0.02, '#d8344f'); } else { fillC(c, 0, 0.03, 0.08, '#6fae45'); }
+  }
   if (!SHAPES.has(d.shape)) { outlined(() => rr(c, -0.33, -0.33, 0.66, 0.66, 0.2), lo); fillR(c, -0.33, -0.33, 0.66, 0.54, 0.2, col); fillR(c, -0.2, -0.22, 0.4, 0.3, 0.12, hi); fillC(c, 0, -0.07, 0.08, dark(col, 0.45)); }
   c.restore();
 }
-const SHAPES = new Set(['ore', 'crystal', 'plate', 'brick', 'beam', 'gear', 'coil', 'chip', 'block', 'motor', 'canister', 'weave', 'panel', 'rocket', 'vial']);
+const SHAPES = new Set(['ore', 'crystal', 'plate', 'brick', 'beam', 'gear', 'coil', 'chip', 'block', 'motor', 'canister', 'weave', 'panel', 'rocket', 'vial', 'leaf', 'pack']);
 export function drawFluid(c, d) {
   const p = () => { c.beginPath(); c.moveTo(0, -0.42); c.bezierCurveTo(0.1, -0.22, 0.31, -0.02, 0.31, 0.12); c.bezierCurveTo(0.31, 0.3, 0.17, 0.41, 0, 0.41); c.bezierCurveTo(-0.17, 0.41, -0.31, 0.3, -0.31, 0.12); c.bezierCurveTo(-0.31, -0.02, -0.1, -0.22, 0, -0.42); c.closePath(); };
   const L = lum(d.color); c.lineJoin = 'round'; p(); c.lineWidth = 0.14; c.strokeStyle = L < 0.3 ? '#8d7f9c' : dark(d.color, 0.5); c.stroke(); c.fillStyle = d.color; c.fill();

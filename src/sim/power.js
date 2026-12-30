@@ -5,7 +5,8 @@ import { STATUS } from './constants.js';
 import { PowerLayout, blankNet } from './power-layout.js';
 
 const FUEL = BUILDINGS.map((b) => ({
-  free: b.kind === 'generator' && !b.burns && !b.burnsFluid,      // runs on sunlight
+  free: b.kind === 'generator' && !b.burns && !b.burnsFluid,      // runs on sun or wind
+  wind: !!b.wind,
   items: Object.entries(b.burns || {}).map(([k, kj]) => [I[k], kj]),
   fluids: Object.entries(b.burnsFluid || {}).map(([k, kj]) => [F[k], kj]),
 }));
@@ -28,7 +29,7 @@ export class Power extends PowerLayout {
    * Sunlight is used first, then fuel, then batteries. Batteries fill only from sunlight nobody wants, never from fuel.
    */
   update() {
-    const g = this.game, boost = 1 + g.bonus.power, light = g.sky.sun, total = this.total;
+    const g = this.game, boost = 1 + g.bonus.power, light = g.sky.sun, gust = g.sky.gust, total = this.total;
     for (const n of this.nets.values()) n.made = n.wanted = n.capacity = n.sun = 0;
     total.made = total.wanted = total.capacity = total.sun = total.stored = total.storage = total.flow = 0;
     for (const e of this.users) { const rt = g.rt[e.id]; if (rt.pw && !e.off) rt.pw.wanted += (e.boost ? drawOf(e) : BUILDINGS[e.type].power) * (rt.busy ? 1 : 0.05); }
@@ -36,7 +37,7 @@ export class Power extends PowerLayout {
       const rt = g.rt[e.id], f = FUEL[e.type];
       if (f.free) {
         rt.fuelled = true;
-        if (rt.pw) { const kw = BUILDINGS[e.type].gen * boost * light; rt.pw.capacity += kw; rt.pw.sun += kw; }
+        if (rt.pw) { const kw = BUILDINGS[e.type].gen * boost * (f.wind ? gust : light); rt.pw.capacity += kw; rt.pw.sun += kw; }
         continue;
       }
       for (const [i, kj] of f.fluids) {              // keep two seconds of fluid fuel at hand
@@ -59,7 +60,7 @@ export class Power extends PowerLayout {
     total.sat = total.wanted > 0 ? total.made / total.wanted : 1;
     for (const e of this.gens) {
       const rt = g.rt[e.id], n = rt.pw, sunny = FUEL[e.type].free, load = n && rt.fuelled ? (sunny ? n.sunLoad : n.load) : 0;
-      e.active = sunny ? load * light : load;
+      e.active = sunny ? load * (FUEL[e.type].wind ? gust : light) : load;
       e.status = !rt.fuelled ? 6 : load > 0 ? 0 : 1;
       if (load > 0 && !sunny) this.burn(e, rt, BUILDINGS[e.type].gen * load / TPS);
     }

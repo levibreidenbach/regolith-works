@@ -67,7 +67,7 @@ function blockedBy(game, e, d) {
 
 function batteryAtRest(e) {
   if (e.progress > 0.995) return ['Full', 'It steps in when the generators cannot keep up.'];
-  if (e.progress < 0.005) return ['Empty', 'It fills when solar arrays make more than is used.'];
+  if (e.progress < 0.005) return ['Empty', 'It fills when sun and wind give more than is used.'];
   return ['Not needed right now', 'It steps in when the generators cannot keep up.'];
 }
 
@@ -130,7 +130,7 @@ export function explain(game, e) {
       if (d.kind === 'annex') return ['Part of the Core', 'Whatever arrives here goes into the Core.'];
       if (d.kind === 'battery')
         return game.powerNets.get(e.pnet)?.flow > 0
-          ? ['Filling up', 'It takes solar power that nobody is using.']
+          ? ['Filling up', 'It takes free power that nobody is using.']
           : ['Giving power', 'The generators cannot keep up at the moment.'];
       if (d.kind === 'booster') return ['Boosting what is near', ''];
       if (d.kind === 'generator') return ['Making power', ''];

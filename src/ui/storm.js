@@ -53,7 +53,7 @@ export class Storm {
     if (phase !== 'warning' || !SOLAR.some((id) => census.counts[id])) return;
     const covered = game.power.storage > 0;
     toasts.show(
-      `A dust storm arrives in a minute. Solar arrays give a quarter of their power while it lasts${covered ? ', and the batteries step in' : ''}.`,
+      `A dust storm arrives in a minute. Solar arrays give a quarter of their power while it lasts, wind turbines give their most${covered ? ', and the batteries step in' : ''}.`,
       { icon: 'wind', key: 'storm', stay: 9 },
     );
   }

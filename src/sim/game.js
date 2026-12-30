@@ -39,7 +39,7 @@ export class Game {
     this.capsules = []; this.ghosts = new Map(); this.events = [];
     this.unlocked = new Set(); this.recipesUnlocked = new Set();
     this.techLevel = new Uint16Array(TECHS.length);
-    this.bonus = { mining: 0, smelting: 0, crafting: 0, chem: 0, coreCap: 0, research: 0, power: 0 };
+    this.bonus = { mining: 0, smelting: 0, crafting: 0, chem: 0, coreCap: 0, research: 0, power: 0, life: 0 };
     this.goal = 0; this.launches = 0; this.missions = new Set();
 
     this.belts = new Belts(this);

@@ -45,7 +45,7 @@ const WARM = rgba('#ff9a4a', 1), PALE = rgba('#ffd9a0', 1), TEAL = rgba('#5fe8dc
 const PUFF = rgba('#edc29c', 0.5), PUFF_DARK = rgba('#c98d6c', 0.5), DEVIL = rgba('#f3d2b4', 0.62), DEVIL_LOW = rgba('#d9a37f', 0.6), SHADE = rgba('#3a1626', 0.2);
 const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v), smooth = (v) => { v = clamp(v); return v * v * (3 - 2 * v); };
 const fade = (col, a) => { const k = clamp(a); return (((col >>> 24) * k) << 24 | (((col >>> 16) & 255) * k) << 16 | (((col >>> 8) & 255) * k) << 8 | ((col & 255) * k)) >>> 0; };
-const WARM_KEYS = new Set(['smelter1', 'smelter2', 'burner', 'turbine', 'refinery']);
+const WARM_KEYS = new Set(['smelter1', 'smelter2', 'smelter3', 'habitat', 'burner', 'turbine', 'refinery']);
 
 export class Sky {
   constructor() {

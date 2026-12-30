@@ -157,6 +157,7 @@ export function generate(seed) {
     }
   }
   connect(terrain, patches);
+  uranium(seed, terrain, ore);
   return { terrain, ore, core: { x: MID - 2, y: MID - 2 } };
 }
 
@@ -206,6 +207,34 @@ function connect(terrain, patches) {
     for (; i >= 0 && cost[i]; i = prev[i]) {
       const x = i % W, y = (i / W) | 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) terrain[Math.min(H - 1, Math.max(0, y + dy)) * W + Math.min(W - 1, Math.max(0, x + dx))] = GROUND;
+    }
+  }
+}
+
+// Uranium came in a later version. It changes no terrain and no other ore, and draws its own random numbers, so that a factory
+// saved before it still finds its map as it was. Patches lie on open ground that can be walked to from the Core.
+function uranium(seed, terrain, ore) {
+  const rand = rng((Number(seed) || 0) ^ 0x0a92235b), id = oreId.uranium_ore, placed = [];
+  const open = new Uint8Array(W * H), queue = new Int32Array(W * H);
+  let n = 0;
+  queue[n++] = MID * W + MID; open[queue[0]] = 1;
+  for (let k = 0; k < n; k++) for (const j of [queue[k] + 1, queue[k] - 1, queue[k] + W, queue[k] - W]) if (!open[j] && terrain[j] === GROUND) { open[j] = 1; queue[n++] = j; }
+  const fits = (x, y, r) => {
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const i = (y + dy) * W + x + dx; if (dx * dx + dy * dy <= r * r && (!open[i] || ore[i])) return false; }
+    return placed.every((p) => Math.hypot(p.x - x, p.y - y) > 60);
+  };
+  for (const [near, far, size] of [[100, 150, 8], [110, 180, 8], [150, 240, 9], [150, 240, 10], [170, 250, 10], [170, 250, 11]]) {
+    for (let t = 0; t < 900; t++) {
+      const r = t < 500 ? size : 6, a = rand() * Math.PI * 2, d = near + rand() * (far - near) + (t > 300 ? rand() * 40 : 0);
+      const x = Math.round(MID + Math.cos(a) * d), y = Math.round(MID + Math.sin(a) * d);
+      if (x < r + 6 || y < r + 6 || x > W - r - 7 || y > H - r - 7 || !fits(x, y, r)) continue;
+      const p1 = rand() * 6.28, p2 = rand() * 6.28;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const b = Math.atan2(dy, dx), edge = r * (0.8 + 0.13 * Math.sin(3 * b + p1) + 0.07 * Math.sin(5 * b + p2));
+        if (Math.hypot(dx, dy) <= edge) ore[(y + dy) * W + x + dx] = id;
+      }
+      placed.push({ x, y });
+      break;
     }
   }
 }

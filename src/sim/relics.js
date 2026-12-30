@@ -1,6 +1,6 @@
 // Wrecks of the expeditions that came first. Where they lie follows from the seed and the terrain, so nothing but what the player
 // has found and taken is saved. They are listed from the Core outwards, and their notes are written to be read in that order.
-import { I, WORLD, TERRAIN } from '../data.js';
+import { I, ORES, WORLD, TERRAIN } from '../data.js';
 
 export const SIGHT = 14;                         // building this close to a relic finds it
 const NEAR = 45, FAR = 230;                      // tiles from the Core
@@ -75,12 +75,14 @@ function openGround(terrain, start) {
 }
 
 /** Where the wrecks lie: one for each part of the story, spiralling outwards. x, y: the tile at the middle. */
+/** Ores that keep wrecks away. Uranium came later, and must not move the wrecks of older games: it makes room for them instead. */
+const OLD_ORE = ORES.map((o) => !!o && o.item !== 'uranium_ore');
 export function placeRelics(seed, { terrain, ore }, core) {
   const W = WORLD, cx = core.x + 2, cy = core.y + 2, open = openGround(terrain, cy * W + cx), out = [];
   const clear = (x, y, gap, apart) => {
     if (x < 6 || y < 6 || x >= W - 6 || y >= W - 6) return false;
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (!open[(y + j) * W + x + i]) return false;
-    for (let j = -gap; j <= gap; j++) for (let i = -gap; i <= gap; i++) if (ore[(y + j) * W + x + i]) return false;
+    for (let j = -gap; j <= gap; j++) for (let i = -gap; i <= gap; i++) if (OLD_ORE[ore[(y + j) * W + x + i]]) return false;
     return out.every((r) => Math.hypot(r.x - x, r.y - y) >= apart);
   };
   const turn = hash(seed, 0) * Math.PI * 2;
@@ -96,6 +98,8 @@ export function placeRelics(seed, { terrain, ore }, core) {
       break;
     }
   });
+  const uranium = ORES.findIndex((o) => o && o.item === 'uranium_ore');
+  for (const r of out) for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const k = (r.y + j) * W + r.x + i; if (ore[k] === uranium) ore[k] = 0; }
   return out;
 }
 

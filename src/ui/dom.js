@@ -151,6 +151,7 @@ const STATS = {
   smelting: 'smelting speed',
   crafting: 'assembly speed',
   chem: 'chemistry speed',
+  life: 'greenhouse and habitat speed',
   coreCap: 'Core storage',
   research: 'research speed',
   power: 'generator output',

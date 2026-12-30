@@ -32,6 +32,12 @@ export class Weather {
   /** Share of full solar output. */
   get sun() { return 1 - SUN_LOST * this.state.storm; }
 
+  /** Share of full output a wind turbine gives: 25 to 55% in clear weather, all of it at the height of a storm. */
+  get gust() {
+    const t = this.game.tickCount / TPS, calm = 0.4 + 0.1 * Math.sin(t / 37) + 0.05 * Math.sin(t / 11 + 2);
+    return calm + (1 - calm) * this.state.storm;
+  }
+
   tick(now) {
     const s = this.state;
     if (this.since === null) {

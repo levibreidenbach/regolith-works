@@ -5,7 +5,7 @@ import { STATUS, COMPILED, NITEMS } from './constants.js';
 import { FUEL_LIMIT } from './power.js';
 
 COMPILED.forEach((c) => { c.fluidIn = c.fin.map((k) => F[k]); const o = Object.keys(RECIPES[c.id].fout)[0]; if (o) { c.fluidOut = F[o]; c.fluidOutN = RECIPES[c.id].fout[o]; } });
-const BONUS = { smelt: 'smelting', assemble: 'crafting', chem: 'chem', refine: 'chem' };
+const BONUS = { smelt: 'smelting', assemble: 'crafting', chem: 'chem', refine: 'chem', grow: 'life', settle: 'life' };
 const EPS = 1e-9;
 const total = (a) => { let n = 0; for (let i = 0; i < a.length; i++) n += a[i]; return n; };
 

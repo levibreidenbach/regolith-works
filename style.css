@@ -845,7 +845,7 @@ input[type='range'] {
   position: absolute;
   bottom: 0;
   left: 50%;
-  width: 880px;
+  width: 1060px;
   max-width: calc(100% - 380px); /* leaves the map in the corner alone */
   padding: 8px 12px calc(12px + var(--b));
   border-radius: 22px 22px 0 0;
