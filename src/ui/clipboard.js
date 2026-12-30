@@ -1,6 +1,8 @@
 // Copy the settings of one building onto others: a recipe, a sorter's item or a launcher's target.
 // C copies from the building under the pointer; V pastes, and keeps pasting while it is held.
-import { BUILDINGS, RECIPES, ITEMS, B } from '../data.js';
+import { BUILDINGS, RECIPES, ITEMS } from '../data.js';
+import { canThrow } from '../sim/machines.js';
+import { entityAt } from './plan.js';
 import { lower, plural } from './dom.js';
 import { productOf, nameOf } from './ratios.js';
 
@@ -24,7 +26,7 @@ export function settingsOf(game, e) {
     return { kind: 'filter', cfg, text };
   }
   const to = d.kind === 'launcher' && game.ents[e.link];
-  if (to) return { kind: 'target', to: { x: to.x, y: to.y }, text: 'throws to the same launcher' };
+  if (to) return { kind: 'target', to: { x: to.x, y: to.y }, text: d.flies ? 'flies to the same airfield' : 'throws to the same launcher' };
   return null;
 }
 
@@ -41,8 +43,8 @@ export function pasteOp(game, copied, e) {
   } else if (copied.kind === 'target' && d.kind === 'launcher') {
     const { x, y } = copied.to;
     const same = e.x === x && e.y === y;
-    const range = BUILDINGS[B.launcher].range;
-    if (!same && Math.hypot(e.x - x, e.y - y) <= range) cfg = { linkDx: x - e.x, linkDy: y - e.y };
+    const to = entityAt(game, x, y);
+    if (!same && to && canThrow(e, to)) cfg = { linkDx: x - e.x, linkDy: y - e.y };
   }
   return cfg && { op: 'config', x: e.x, y: e.y, cfg };
 }

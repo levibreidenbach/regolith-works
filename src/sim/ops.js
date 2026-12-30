@@ -8,6 +8,7 @@ import { isPipe } from './fluids.js';
 const BELT_KIND = { belt: BK.BELT, bridge: BK.ENTRANCE, splitter: BK.SPLITTER, sorter: BK.SORTER, overflow: BK.OVERFLOW };
 const MAX_KEEP = 1e6;
 const HAS_OUTPUT = new Set(['drill', 'machine', 'container', 'launcher', 'unloader']);
+const holdsItems = (def) => !def.liquid;
 const HAS_INV = new Set(['machine', 'container', 'launcher']);
 const HAS_OUT = new Set(['drill', 'machine', 'launcher']);
 const GHOST_EVERY = 5, GHOSTS_PER_PASS = 200;
@@ -133,8 +134,8 @@ export class Ops {
     const e = {
       id, type, x, y, size: def.size, rot, status: def.kind === 'machine' || def.kind === 'drill' ? STATUS.IDLE : STATUS.WORKING,
       recipe: -1, auto: def.cat === 'smelt', filter: 0, keep: 0, off: false, progress: 0, active: 0,
-      inv: items(HAS_INV.has(def.kind) || def.burns), out: items(HAS_OUT.has(def.kind)),
-      fluidIn: fuel ? { [g.fluidId(Object.keys(fuel)[0])]: 0 } : null, fluidOut: null,
+      inv: items((HAS_INV.has(def.kind) && holdsItems(def)) || def.burns), out: items(HAS_OUT.has(def.kind) && holdsItems(def)),
+      fluidIn: fuel ? { [g.fluidId(Object.keys(fuel)[0])]: 0 } : def.liquid ? {} : null, fluidOut: def.liquid ? {} : null,
       net: 0, pnet: 0, link: 0, bend: 0, isExit: false, boost: 0,
     };
     g.ents[id] = e; g.rt[id] = newRt(); if (def.kind === 'booster') g.rt[id].busy = true;
@@ -170,7 +171,7 @@ export class Ops {
     this.emptyMachine(e);
     if (BUILDINGS[e.type].kind === 'launcher') g.capsules = g.capsules.filter((c) => {
       if (c.from !== e.id && c.to !== e.id) return true;
-      g.refund(c.item, c.n);
+      if (c.item) g.refund(c.item, c.n);              // a tanker's load is lost, like the contents of a pipe
       if (c.to !== e.id) g.rt[c.to].inbound -= c.n;
       return false;
     });
@@ -217,7 +218,7 @@ export class Ops {
   relink(e) {
     const g = this.game, kind = BUILDINGS[e.type].kind, rt = g.rt[e.id];
     if (g.belts.kind[e.id] || HAS_OUTPUT.has(kind)) g.belts.relink(e);
-    if (kind === 'machine' || kind === 'pump' || kind === 'generator') { const p = g.fluids.ports(e); rt.pout = p.front; rt.pin = p.all; }
+    if (kind === 'machine' || kind === 'pump' || kind === 'generator' || BUILDINGS[e.type].liquid) { const p = g.fluids.ports(e); rt.pout = p.front; rt.pin = p.all; rt.side = p.side; }
     if (kind === 'unloader') rt.src = [0, 1, 2, 3].map((d) => this.locate(e.x + DX[d], e.y + DY[d])).map((o) => (o && BUILDINGS[o.type].kind === 'annex' && g.rt[o.id].linked ? g.core : o)).filter((o) => o && (o === g.core || BUILDINGS[o.type].kind === 'container'));
   }
   neighbours(e) {

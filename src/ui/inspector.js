@@ -399,7 +399,7 @@ export class Inspector {
       const far = Math.round(Math.hypot(to.x - e.x, to.y - e.y));
       out.push(
         d.flies
-          ? `Flies to an airfield ${far} tiles away. Up to ${fmt((d.batch * 60) / (2 * (far / d.flies + 3)))} items a minute`
+          ? `Flies to an airfield ${far} tiles away. Up to ${fmt((d.batch * 60) / (2 * (far / d.flies + 3)))} ${d.liquid ? 'units' : 'items'} a minute`
           : `Throws to a launcher ${far} tiles away`,
       );
     }
@@ -433,7 +433,10 @@ export class Inspector {
       onBelt[i] = (onBelt[i] || 0) + 1;
     }
     for (const i in onBelt) have.push([+i, onBelt[i]]);
-    const sig = have.join(';');
+    const wet = [];
+    if (BUILDINGS[e.type].liquid)
+      for (const store of [e.fluidIn, e.fluidOut]) for (const f in store) if (store[f] >= 1) wet.push([+f, Math.round(store[f])]);
+    const sig = have.join(';') + '|' + wet.join(';');
     if (this.contents.sig === sig) return;
     this.contents.sig = sig;
     const chip = ([i, n]) =>
@@ -443,7 +446,9 @@ export class Inspector {
         gameIcon(this.ui, 'item', i, 22),
         fmt(n),
       );
-    fill(this.contents, have.length ? h('small', 'Holds') : null, have.map(chip));
-    setHidden(this.contents, !have.length);
+    const drop = ([f, n]) => h('span.cost', { title: FLUIDS[f].name }, gameIcon(this.ui, 'fluid', f, 22), fmt(n));
+    const any = have.length + wet.length > 0;
+    fill(this.contents, any ? h('small', 'Holds') : null, have.map(chip), wet.map(drop));
+    setHidden(this.contents, !any);
   }
 }

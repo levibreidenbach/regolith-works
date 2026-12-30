@@ -53,7 +53,7 @@ export function pipeMask(game, info, x, y, extra) {
     else if (t.pipeEnd) { if (((e.rot + 2) & 3) === ((r + 2) & 3)) m |= 1 << r; }
     else {
       const front = ((r + 2) & 3) === e.rot; // we touch the side facing us
-      if (t.kind === 'pump') { if (front) m |= 1 << r; } else if (t.fluidGen) m |= 1 << r;
+      if (t.kind === 'pump') { if (front) m |= 1 << r; } else if (t.fluidGen || t.b.liquid) m |= 1 << r;
       else if (t.kind === 'machine' && e.recipe >= 0) { const rc = RECIPES[e.recipe]; let any = false; for (const _ in rc.fin) any = true; if (front) for (const _ in rc.fout) any = true; if (any) m |= 1 << r; }
     }
   }

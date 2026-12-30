@@ -131,7 +131,7 @@ export function restore(o, make) {
   g.capsules = o.capsules.map((c) => ({ ...c }));
   for (const q of o.ghosts) g.ops.addGhost(q);
   g.ops.hold();
-  g.ops.launchersDirty = false;
+  g.ops.launchersDirty = false; g.machines.markHubs();
   g.ops.linkAnnexes();
   g.pow.rebuild();
   g.boosters.restore();

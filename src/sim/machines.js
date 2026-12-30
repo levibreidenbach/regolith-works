@@ -14,13 +14,15 @@ export const newRt = () => ({
   busy: false, crafting: false, pw: null, fuelled: false, energy: 0, full: 0,
   lim: null, rate: 0,            // machines: input limits per item, progress per tick. drills: items per tick
   oreItem: 0, tiles: 0,          // drills and wells
-  pin: [], pout: [], src: [],    // touching pipes, and the stores an unloader can reach
+  pin: [], pout: [], side: [], src: [],    // touching pipes (any side, front only, all but the front), and the stores an unloader can reach
   next: 0, acc: 0, count: 0,     // round robin position, rate accumulator, items held
   dx: 0, dy: 0, linked: false,   // launcher target, relative to the launcher
-  charge: 1, inbound: 0,
+  charge: 1, inbound: 0, hub: false,   // hub: another tanker lands here
   pole: 0, links: null,          // power: the pylon that serves this building; for pylons, the pylons linked to it
 });
 
+const LOADING = 1000 / TPS;    // units a tick a tanker takes on
+const sum = (o) => { let n = 0; for (const k in o) n += o[k]; return n; };
 const PATIENCE = 20;           // seconds an aircraft waits for more cargo before leaving part full
 
 export class Machines {
@@ -85,7 +87,7 @@ export class Machines {
       case 'machine': return rt.lim !== null && rt.lim[item] > 0 ? e.inv[item] < rt.lim[item] : this.switchFor(e, item) >= 0;
       case 'generator': return e.inv !== null && this.game.pow.burns(e.type, item) && e.inv[item] < FUEL_LIMIT;
       case 'container': return rt.count < def.capacity;
-      case 'launcher': return e.link > 0 && rt.count < def.batch && (rt.count === 0 || def.flies > 0 || e.inv[item] > 0);   // one kind per capsule, any mix by air
+      case 'launcher': return !def.liquid && e.link > 0 && rt.count < def.batch && (rt.count === 0 || def.flies > 0 || e.inv[item] > 0);   // one kind per capsule, any mix by air
       default: return false;
     }
   }
@@ -256,8 +258,8 @@ export class Machines {
   }
   launcher(e, rt) {
     const g = this.game, def = BUILDINGS[e.type], sat = this.sat(e, rt);
-    const holds = total(e.out);
-    if (holds) this.rotate(e, rt, e.out);
+    const holds = def.liquid ? sum(e.fluidOut) > EPS : total(e.out);
+    if (holds) { if (def.liquid) this.unload(e, rt); else this.rotate(e, rt, e.out); }
     if (!e.link) {
       rt.busy = false; e.progress = 0; e.active = 0;
       if (def.flies) { rt.charge = 1; rt.acc = 0; }
@@ -265,11 +267,13 @@ export class Machines {
       return;
     }
     const to = g.ents[e.link], other = g.rt[to.id], air = def.flies > 0;
+    if (def.liquid) this.load(e, rt, def);
     if (rt.charge < 1) rt.charge = Math.min(1, rt.charge + (air ? 0.5 : sat) / this.flightTicks(e, to));
     if (air) rt.acc = rt.charge >= 1 && rt.count > 0 ? rt.acc + 1 / TPS : 0;
-    const ready = rt.count >= def.batch || (air && rt.acc >= PATIENCE);
-    if (ready && rt.charge >= 1 && sat > 0 && total(to.out) + other.inbound + rt.count <= 2 * def.batch) {
-      for (let item = 1; item < e.inv.length; item++) if (e.inv[item]) { g.capsules.push({ from: e.id, to: to.id, item, n: e.inv[item], t: 0 }); e.inv[item] = 0; }
+    const ready = rt.count >= def.batch - EPS || (air && rt.acc >= PATIENCE);
+    if (ready && rt.charge >= 1 && sat > 0 && (def.liquid ? sum(to.fluidOut) : total(to.out)) + other.inbound + rt.count <= 2 * def.batch) {
+      if (def.liquid) { for (const f in e.fluidIn) if (e.fluidIn[f] > 0) g.capsules.push({ from: e.id, to: to.id, item: 0, fluid: +f, n: e.fluidIn[f], t: 0 }); e.fluidIn = {}; }
+      else for (let item = 1; item < e.inv.length; item++) if (e.inv[item]) { g.capsules.push({ from: e.id, to: to.id, item, n: e.inv[item], t: 0 }); e.inv[item] = 0; }
       other.inbound += rt.count;
       rt.count = 0; rt.charge = 0;
     }
@@ -277,13 +281,36 @@ export class Machines {
     e.progress = air ? rt.charge : rt.charge < 1 ? rt.charge : 0;
     if (rt.charge < 1) this.working(e, sat); else this.resting(e, sat, ready ? STATUS.FULL : STATUS.IDLE);
   }
+  /** A tanker takes on one fluid at a time, whichever it finds first. At a field where others land, not from the pipes at the front. */
+  load(e, rt, def) {
+    const g = this.game, pin = rt.hub ? rt.side : rt.pin, want = Math.min(LOADING, def.batch - rt.count);
+    if (want <= 0) return;
+    let f = 0;
+    for (const k in e.fluidIn) if (e.fluidIn[k] > 0) f = +k;
+    if (!f) for (const p of pin) { const n = g.fluids.nets.get(p.net); if (n && n.fluid && n.amount > EPS) { f = n.fluid; break; } }
+    if (!f) return;
+    const got = g.fluids.draw({ pin }, f, want);
+    if (got > 0) { e.fluidIn[f] = (e.fluidIn[f] || 0) + got; rt.count += got; }
+  }
+  unload(e, rt) {
+    for (const f in e.fluidOut) {
+      const sent = e.fluidOut[f] > 0 ? this.game.fluids.push(rt, +f, e.fluidOut[f]) : 0;
+      if (e.fluidOut[f] - sent <= EPS) delete e.fluidOut[f]; else e.fluidOut[f] -= sent;
+    }
+  }
+  /** Which tanker airfields are landed on by others. */
+  markHubs() {
+    const g = this.game;
+    for (const e of g.ents) if (e && BUILDINGS[e.type].liquid) g.rt[e.id].hub = false;
+    for (const e of g.ents) if (e && e.link && BUILDINGS[e.type].liquid) g.rt[e.link].hub = true;
+  }
   flights() {
     const g = this.game, list = g.capsules;
     let keep = 0;
     for (const c of list) {
       const a = g.ents[c.from], b = g.ents[c.to];
       c.t += 1 / this.flightTicks(a, b);
-      if (c.t >= 1 - EPS) { b.out[c.item] += c.n; g.rt[b.id].inbound -= c.n; } else list[keep++] = c;
+      if (c.t >= 1 - EPS) { if (c.fluid) b.fluidOut[c.fluid] = (b.fluidOut[c.fluid] || 0) + c.n; else b.out[c.item] += c.n; g.rt[b.id].inbound -= c.n; } else list[keep++] = c;
     }
     list.length = keep;
   }
@@ -295,13 +322,14 @@ export class Machines {
       const rt = g.rt[e.id], to = rt.linked ? g.at(e.x + rt.dx, e.y + rt.dy) : null;
       e.link = to && to !== e && canThrow(e, to) ? to.id : 0;
     }
+    this.markHubs();
   }
 }
 
 /** Whether a can send to b: like to like, and launchers only within range. */
 export function canThrow(a, b) {
   const p = BUILDINGS[a.type], q = BUILDINGS[b.type];
-  return q.kind === 'launcher' && !p.flies === !q.flies && (p.flies > 0 || Math.hypot(a.x - b.x, a.y - b.y) <= p.range);
+  return q.kind === 'launcher' && !p.flies === !q.flies && !p.liquid === !q.liquid && (p.flies > 0 || Math.hypot(a.x - b.x, a.y - b.y) <= p.range);
 }
 
 /** The commonest ore a drill or well would work here: { item, tiles }. For wells, item is 0. */

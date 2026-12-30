@@ -298,7 +298,7 @@ export class Renderer {
         case 'well': A.sprite(S.crank, x - 0.72, y + 0.62, ph * 2.2 % TAU); A.sprite(S.beam, x, y - 0.38, 0.17 * Math.sin(ph * 2.2)); break;
         case 'tank': { const n = g.nets.get(e.net), f = n && n.volume ? clamp01(n.amount / n.volume) : 0; const v = this.aux[id] += (Math.sqrt(f) - this.aux[id]) * Math.min(1, dt * 4); if (v > 0.03) { A.push(x, y - 0.06, 0.8 * v, 0.8 * v, 9, 0, 0, 0, this.netColor(e.net), 0, 1); } break; }
         case 'core': { if (lit) G.glow(x, y, 4.2, 4.2, fade(C.tealGlow, 0.14 * lit)); A.sprite(S.coreRing, x, y - 0.06, time * 0.35 % TAU, fade(WHITE_PX, 0.5)); const k = (time * 0.4) % 1; A.box(x, y - 0.08, 0.75 + k * 0.65, 0.75 + k * 0.65, 9, fade(C.pulse, Math.sin(k * Math.PI) * 0.7), 0.03, 0.06); break; }
-        case 'airfield': if (a > 0.03) { const l = 0.5 + 0.5 * Math.sin(time * 4); for (const lx of [-1.52, 1.52]) for (const ly of [-1.6, 1.38]) A.box(x + lx, y + ly, 0.07, 0.07, 9, fade(C.white, 0.25 + 0.75 * l), 0.04); } break;
+        case 'airfield': case 'tanker_field': if (a > 0.03) { const l = 0.5 + 0.5 * Math.sin(time * 4); for (const lx of [-1.52, 1.52]) for (const ly of [-1.6, 1.38]) A.box(x + lx, y + ly, 0.07, 0.07, 9, fade(C.white, 0.25 + 0.75 * l), 0.04); } break;
         case 'launcher': { let n = 0; if (e.inv) for (let i = 1; i < e.inv.length; i++) n += e.inv[i]; if (e.out) for (let i = 1; i < e.out.length; i++) n += e.out[i]; const v = this.aux[id] += (Math.min(1, n / t.b.batch) - this.aux[id]) * Math.min(1, dts * 4); if (v > 0.02) A.sprite(S.capsule, x, y - 0.08, 0, fade(WHITE_PX, v * 3), 0.65 + 0.35 * v); break; }
         case 'silo': this.silo(e, id, x, y, a, dts); break;
         case 'battery_bank': { // the gauge: five cells, the top one filling, and a glint that runs up while charging and down while draining
@@ -370,9 +370,16 @@ export class Renderer {
       const f = aircraftAt(e, to, p, this.flight), lift = f.height * 5, y = f.y - 0.1 - lift, k = 1 + f.height * 0.35;
       if (f.x < this.vx0 - 5 || f.x > this.vx1 + 5 || y > this.vy1 + 5 || f.y < this.vy0 - 5) continue;
       const flying = p < 1, turn = this.spin[e.id] = (this.spin[e.id] || 0) + dts * (flying ? 26 : 0);
-      A.sprite(S.plane, f.x + 0.12 + lift * 0.5, f.y + 0.16 + lift * 0.32, f.angle, fade(C.shadow, 1 - f.height * 0.45), k);
-      A.sprite(S.plane, f.x, y, f.angle, WHITE_PX, k);
+      const wet = this.info[e.type].b.liquid, body = wet ? S.tanker : S.plane;
+      A.sprite(body, f.x + 0.12 + lift * 0.5, f.y + 0.16 + lift * 0.32, f.angle, fade(C.shadow, 1 - f.height * 0.45), k);
+      A.sprite(body, f.x, y, f.angle, WHITE_PX, k);
       const cos = Math.cos(f.angle), sin = Math.sin(f.angle);
+      if (wet) { // how full its tanks are, in the colour of the fluid
+        const c = g.capsules.find((q) => q.from === e.id); let id = c ? c.fluid : 0, n = c ? c.n : 0;
+        if (!c && !flying) for (const q in e.fluidIn) if (e.fluidIn[q] > 0) { id = +q; n = e.fluidIn[q]; }
+        const len = 0.94 * Math.min(1, n / this.info[e.type].b.batch);
+        if (len > 0.03) for (const s of [-0.27, 0.27]) { const u = -1.26 + len, v = s - 0.02; A.box(f.x + (u * cos - v * sin) * k, y + (u * sin + v * cos) * k, len * k, 0.08 * k, 0.08 * k, FLUID_TINT[id], 0, 0, 0, f.angle); }
+      }
       for (const side of [-1.5, 1.5]) A.sprite(S.prop, f.x + (0.08 * cos - side * sin) * k, y + (0.08 * sin + side * cos) * k, turn * side, WHITE_PX, k);
       if (flying && f.height < 0.5 && dts > 0 && zoom > 10 && this.settings.particles) { // rotor wash
         for (let i = 0; i < 2; i++) { const b = Math.random() * TAU, v = 2.5 + Math.random() * 2.5; this.fx.add(DUST, f.x + Math.cos(b) * 1.6, f.y + Math.sin(b) * 1.6, Math.cos(b) * v, Math.sin(b) * v, 0.6 + Math.random() * 0.5, 0.16, 0.7, C.dust, 0, 0, 3); }
@@ -458,4 +465,5 @@ export class Renderer {
   }
   tag(f, x, y) { this.B.box(x, y, 0.36, 0.36, 9, C.white); this.B.sprite(this.S.fluids[f], x, y, 0, WHITE_PX, 0.56); }
 }
+const FLUID_TINT = FLUIDS.map((d) => (d ? rgba(d.key === 'crude' ? '#9a7350' : d.color, 1) : 0));
 const IID = {}, FID = {}; ITEMS.forEach((d, i) => { if (d) IID[d.key] = i; }); FLUIDS.forEach((d, i) => { if (d) FID[d.key] = i; });

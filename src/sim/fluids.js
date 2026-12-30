@@ -101,8 +101,9 @@ export class Fluids {
   ports(e) {
     const front = this.around(e.x, e.y, e.size, e.rot), rest = [];
     for (let d = 1; d < 4; d++) for (const p of this.around(e.x, e.y, e.size, (e.rot + d) & 3)) if (!rest.includes(p)) rest.push(p);
+    const side = rest.slice();
     for (const p of front) if (!rest.includes(p)) rest.push(p);
-    return { front, all: rest };
+    return { front, side, all: rest };
   }
   /** Called before machines take anything. When a fluid is short everyone gets the same share, not just the oldest machines. */
   ration() { for (const n of this.nets.values()) { n.share = n.asked > n.amount ? n.amount / n.asked : 1; n.asked = 0; } }

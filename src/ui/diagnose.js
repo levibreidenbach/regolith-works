@@ -82,6 +82,10 @@ export function explain(game, e) {
       if (d.kind === 'battery') return batteryAtRest(e);
       if (d.kind === 'unloader' && e.keep)
         return [`Holding back, to keep ${e.keep.toLocaleString('en-US')}`, 'It starts again when there is more than that.'];
+      if (d.liquid)
+        return game.rt[e.id].count > 0
+          ? ['Filling up', 'It leaves when full, or after 20 seconds with what it has.']
+          : ['Waiting for a fluid', game.rt[e.id].hub ? 'Pipe it in from a side or the back. The front gives out what lands here.' : 'Pipe it in from any side.'];
       const missing = r ? missingInputs(e, r) : [];
       if (!missing.length) return ['Waiting for items', ''];
       return [
@@ -93,6 +97,7 @@ export function explain(game, e) {
     }
     case FULL:
       if (d.kind === 'unloader') return ['Nothing more is needed', 'What it feeds is full at the moment.'];
+      if (d.kind === 'launcher') return ['Waiting for room', 'The other end is still full. Empty it faster.'];
       return ['Output is blocked', blockedBy(game, e, d)];
     case NO_POWER:
       if (e.pnet) return ['The network has no power', 'Its generators need fuel.', true];

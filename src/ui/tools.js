@@ -522,15 +522,16 @@ export class Tools {
       return;
     }
     const e = P.entityAt(g, a.x, a.y),
-      { range = Infinity, flies } = BUILDINGS[from.type];
-    let text = flies ? 'Pick the airfield to fly to' : 'Tap the launcher to throw to',
+      { range = Infinity, flies, liquid } = BUILDINGS[from.type];
+    let text = flies ? `Pick the ${liquid ? 'tanker' : 'cargo'} airfield to fly to` : 'Tap the launcher to throw to',
       bad = false,
       ok = false;
     if (
       e &&
       e.id !== from.id &&
       BUILDINGS[e.type].kind === 'launcher' &&
-      !BUILDINGS[e.type].flies === !flies
+      !BUILDINGS[e.type].flies === !flies &&
+      !BUILDINGS[e.type].liquid === !liquid
     ) {
       const d = Math.hypot(e.x - from.x, e.y - from.y);
       ok = d <= range;

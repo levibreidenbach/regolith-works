@@ -216,6 +216,9 @@ actions gains `setMusicVolume`, `getMusicVolume`.
 **Airfields** are launchers with `flies` (tiles a second) instead of `range`: any distance, mixed cargo, one aircraft each.
 `ent.progress` is the share of the round trip done (out in the first half, home in the second, 1 = parked). See src/render/aircraft.js.
 
+**Tanker airfields** also have `liquid`: they hold `fluidIn` (loaded) and `fluidOut` (landed), as {fluid id: units}, instead of items. Capsules
+of theirs have `fluid` and item 0. One that others land on loads only from its other three sides, so it cannot reload what it gives out.
+
 ## Version 3 additions (contract)
 
 **Weather.** Dust storms cross the planet now and then once solar is researched, announced a minute ahead. Solar output falls while one passes.
